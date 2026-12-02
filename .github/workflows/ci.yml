@@ -52,6 +52,8 @@ jobs:
 
       - run: pnpm build
 
+      - run: bash scripts/check-bare-secrets.sh
+
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
