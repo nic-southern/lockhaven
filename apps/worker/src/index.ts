@@ -6,7 +6,7 @@ import net from "node:net"
 
 import { Queue, Worker } from "bullmq"
 import Redis from "ioredis"
-import { inArray, isNotNull, lte } from "drizzle-orm"
+import { inArray, isNotNull, lt, lte } from "drizzle-orm"
 
 import {
   evaluateAfterHoursSites,
@@ -27,6 +27,7 @@ import {
   sql,
   vpnIdentities,
   vpnPeerSamples,
+  deviceMetricsSamples,
 } from "@nms/db"
 import { db } from "@nms/db/client"
 import {
@@ -36,6 +37,7 @@ import {
   PEER_FLAP_THRESHOLD,
   PEER_FLAP_WINDOW_MS,
   PEER_SAMPLE_INTERVAL_MS,
+  DEVICE_METRICS_SAMPLE_RETENTION_DAYS,
   PEER_SAMPLE_RETENTION_DAYS,
   sessionRecordingRetentionDays,
 } from "@nms/shared"
@@ -562,16 +564,27 @@ async function reconcileVpnPeers() {
     )
 
     if (peer) {
-      await db
-        .update(vpnIdentities)
-        .set({
-          lastHandshakeAt: peer.latestHandshakeAt,
-          latestEndpoint:
-            normalizeEndpoint(peer.endpoint) ?? identity.latestEndpoint,
-          rxBytes: peer.rxBytes,
-          txBytes: peer.txBytes,
-        })
-        .where(eq(vpnIdentities.id, identity.id))
+      const latestEndpoint =
+        normalizeEndpoint(peer.endpoint) ?? identity.latestEndpoint
+      // An idle or offline peer reports the same counters on every pass;
+      // rewriting its row each time is pure churn.
+      const unchanged =
+        (peer.latestHandshakeAt?.getTime() ?? null) ===
+          (identity.lastHandshakeAt?.getTime() ?? null) &&
+        latestEndpoint === identity.latestEndpoint &&
+        String(peer.rxBytes) === String(identity.rxBytes) &&
+        String(peer.txBytes) === String(identity.txBytes)
+      if (!unchanged) {
+        await db
+          .update(vpnIdentities)
+          .set({
+            lastHandshakeAt: peer.latestHandshakeAt,
+            latestEndpoint,
+            rxBytes: peer.rxBytes,
+            txBytes: peer.txBytes,
+          })
+          .where(eq(vpnIdentities.id, identity.id))
+      }
       if (!identity.assetId) {
         pendingAssetLinks.push({
           id: identity.deviceId,
@@ -898,6 +911,9 @@ async function refreshServiceHealth() {
     { status: ReturnType<typeof deriveDeviceStatus>; online: boolean }
   >()
 
+  const onlineServiceIds: string[] = []
+  const offlineServiceIds: string[] = []
+
   for (const row of rows) {
     const reachable = results.get(row.serviceId) ?? false
     const status = deriveDeviceStatus({
@@ -917,24 +933,46 @@ async function refreshServiceHealth() {
       })
     }
 
-    await db
-      .update(managementServices)
-      .set({
-        healthStatus: reachable ? "online" : "offline",
-        lastCheckedAt: now,
-      })
-      .where(eq(managementServices.id, row.serviceId))
+    ;(reachable ? onlineServiceIds : offlineServiceIds).push(row.serviceId)
   }
 
+  // One statement per outcome instead of one per service.
+  for (const [healthStatus, ids] of [
+    ["online", onlineServiceIds],
+    ["offline", offlineServiceIds],
+  ] as const) {
+    if (ids.length === 0) continue
+    await db
+      .update(managementServices)
+      .set({ healthStatus, lastCheckedAt: now })
+      .where(inArray(managementServices.id, ids))
+  }
+
+  // Devices sharing a status get the same write, so group them.
+  const deviceIdsByStatus = new Map<
+    ReturnType<typeof deriveDeviceStatus>,
+    { online: boolean; ids: string[] }
+  >()
   for (const [deviceId, entry] of deviceStatus) {
+    const group = deviceIdsByStatus.get(entry.status)
+    if (group) {
+      group.ids.push(deviceId)
+    } else {
+      deviceIdsByStatus.set(entry.status, {
+        online: entry.online,
+        ids: [deviceId],
+      })
+    }
+  }
+  for (const [status, group] of deviceIdsByStatus) {
     await db
       .update(devices)
       .set({
-        status: entry.status,
+        status,
         // Only contact over the tunnel counts as having seen the device.
-        ...(entry.online ? { lastSeenAt: now } : {}),
+        ...(group.online ? { lastSeenAt: now } : {}),
       })
-      .where(eq(devices.id, deviceId))
+      .where(inArray(devices.id, group.ids))
   }
 }
 
@@ -948,6 +986,20 @@ async function pruneHistory() {
     .where(sql`${vpnPeerSamples.sampledAt} < ${cutoff}`)
   await pruneConnectionHistory(now)
   await pruneUptimeHistory(now)
+
+  // Check-ins prune a device's own samples, which never happens for a device
+  // that stopped checking in. Sweep those here.
+  await db
+    .delete(deviceMetricsSamples)
+    .where(
+      lt(
+        deviceMetricsSamples.sampledAt,
+        new Date(
+          now.getTime() -
+            DEVICE_METRICS_SAMPLE_RETENTION_DAYS * 24 * 60 * 60 * 1000
+        )
+      )
+    )
 
   await db
     .update(accessRequests)
