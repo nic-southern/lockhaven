@@ -13,3 +13,6 @@ ssh_allowed_cidrs = []
 
 # Set to let the Deploy workflow reach the hub through OIDC and SSM.
 github_repository = "nic-southern/lockhaven"
+# Set this when the account already has a GitHub OIDC provider (only one is
+# allowed per account). Find it with `aws iam list-open-id-connect-providers`.
+# github_oidc_provider_arn = "arn:aws:iam::<account-id>:oidc-provider/token.actions.githubusercontent.com"

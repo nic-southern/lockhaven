@@ -47,8 +47,7 @@ until arm64 images exist.
 
 1. Copy `terraform.tfvars.example` to `terraform.tfvars` and adjust it.
 2. Configure AWS credentials for an account administrator.
-3. Configure a remote state backend before real use. State contains resource
-   identifiers but no secret values.
+3. Set up remote state (see [Remote state](#remote-state)).
 4. Run:
 
    ```bash
@@ -60,6 +59,41 @@ until arm64 images exist.
 
 5. Reboot the database once so `pg_stat_statements` loads:
    `aws rds reboot-db-instance --db-instance-identifier <name>-<environment>`.
+
+## Remote state
+
+State holds resource identifiers and no secret values, but losing it means
+Terraform no longer knows what it created. Keep it in S3:
+
+```bash
+ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+BUCKET="lockhaven-tfstate-${ACCOUNT_ID}"
+
+aws s3api create-bucket --bucket "$BUCKET" --region us-east-1
+aws s3api put-bucket-versioning --bucket "$BUCKET" \
+  --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket "$BUCKET" \
+  --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+
+cp backend.tf.example backend.tf   # then set the bucket name
+terraform init                     # add -migrate-state if state exists locally
+```
+
+Outside `us-east-1`, `create-bucket` also needs
+`--create-bucket-configuration LocationConstraint=<region>`.
+
+## GitHub OIDC provider
+
+An AWS account can hold only one OIDC provider for
+`token.actions.githubusercontent.com`. If the account already has one, pass
+its ARN as `github_oidc_provider_arn` so this configuration reuses it. Check
+with `aws iam list-open-id-connect-providers`.
+
+## Files to commit
+
+Commit `.terraform.lock.hcl` after the first `terraform init`. Never commit
+`terraform.tfvars`, `backend.tf`, `*.tfplan` or `*.tfstate`; all are ignored.
 
 ## Secrets
 

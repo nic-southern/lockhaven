@@ -1,0 +1,16 @@
+# Remote state in S3, so the state is not tied to one laptop.
+#
+# Copy to backend.tf, set the bucket name, then run `terraform init`
+# (add `-migrate-state` if a local terraform.tfstate already exists).
+# See "Remote state" in README.md for creating the bucket.
+terraform {
+  backend "s3" {
+    bucket  = "lockhaven-tfstate-<account-id>"
+    key     = "lockhaven/prod/terraform.tfstate"
+    region  = "us-east-1"
+    encrypt = true
+    # Lock file in the bucket itself. Needs Terraform 1.10 or newer; on older
+    # versions remove this line and take care not to run two applies at once.
+    use_lockfile = true
+  }
+}
