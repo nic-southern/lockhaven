@@ -1,7 +1,17 @@
 name: Deploy
 
-# Manual production deploy. Images still publish from CI on main pushes;
-# run this workflow when you want the host to pull and restart.
+# Manual production deploy to the AWS hub. Images still publish from CI on
+# main pushes; run this workflow when you want the hub to pull and restart.
+#
+# No SSH key is involved. The job assumes an IAM role through GitHub OIDC and
+# runs the update on the hub with SSM Run Command. Both come from
+# infra/terraform-aws (outputs deploy_role_arn and hub_instance_id).
+#
+# Repository variables (Settings -> Secrets and variables -> Actions ->
+# Variables):
+#   AWS_DEPLOY_ROLE_ARN   Terraform output deploy_role_arn
+#   AWS_HUB_INSTANCE_ID   Terraform output hub_instance_id
+#   AWS_REGION            optional, defaults to us-east-1
 on:
   workflow_dispatch:
     inputs:
@@ -10,78 +20,106 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      HUB_INSTANCE_ID: ${{ vars.AWS_HUB_INSTANCE_ID }}
     steps:
-      - uses: actions/checkout@v4
-
       - name: Confirm manual deploy
         if: ${{ inputs.confirm != 'deploy' }}
         run: |
           echo "Type deploy (exactly) in the confirm input to run a production update." >&2
           exit 1
 
-      - name: Check deploy secrets
+      - name: Check deploy variables
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
-          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_PRIVATE_KEY" ]; then
-            echo "Set repository secrets DEPLOY_HOST and DEPLOY_SSH_PRIVATE_KEY." >&2
+          if [ -z "$ROLE_ARN" ] || [ -z "$HUB_INSTANCE_ID" ]; then
+            echo "Set repository variables AWS_DEPLOY_ROLE_ARN and AWS_HUB_INSTANCE_ID." >&2
             exit 1
           fi
 
-      - name: Install SSH key
-        uses: webfactory/ssh-agent@v0.9.0
+      - name: Assume deploy role
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          ssh-private-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
 
-      - name: Add host to known_hosts
+      - name: Update the hub
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          set -euo pipefail
 
-      - name: Sync compose and update script
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-        run: |
-          user="${DEPLOY_SSH_USER:-root}"
-          host="$DEPLOY_HOST"
-          ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes)
-          ssh "${ssh_opts[@]}" "${user}@${host}" "mkdir -p /opt/lockhaven/deploy /opt/lockhaven/scripts /opt/lockhaven/infra/systemd"
-          scp "${ssh_opts[@]}" \
-            deploy/production.compose.yml \
-            "${user}@${host}:/opt/lockhaven/deploy/production.compose.yml"
-          scp "${ssh_opts[@]}" \
-            scripts/remote-compose-update.sh \
-            scripts/backup.sh \
-            scripts/restore.sh \
-            "${user}@${host}:/opt/lockhaven/scripts/"
-          scp "${ssh_opts[@]}" \
-            infra/systemd/vpnctl \
-            infra/systemd/install-flow-logging.sh \
-            infra/systemd/install-backup.sh \
-            infra/systemd/lockhaven-backup.service \
-            infra/systemd/lockhaven-backup.timer \
-            "${user}@${host}:/opt/lockhaven/infra/systemd/"
-          ssh "${ssh_opts[@]}" "${user}@${host}" \
-            "chmod 0755 /opt/lockhaven/scripts/remote-compose-update.sh /opt/lockhaven/scripts/backup.sh /opt/lockhaven/scripts/restore.sh /opt/lockhaven/infra/systemd/vpnctl /opt/lockhaven/infra/systemd/install-flow-logging.sh /opt/lockhaven/infra/systemd/install-backup.sh"
+          # Runs on the hub as root. The repository is public, so the hub
+          # fetches this exact commit's deploy files itself.
+          read -r -d '' remote_script <<EOF || true
+          set -euo pipefail
+          # The AWS CLI on Ubuntu is a snap; SSM's shell does not have it on PATH.
+          export PATH="\$PATH:/snap/bin"
+          cd /opt/lockhaven
+          tmp_dir=\$(mktemp -d)
+          trap 'rm -rf "\$tmp_dir"' EXIT
+          curl -fsSL "https://codeload.github.com/${REPOSITORY}/tar.gz/${COMMIT}" \
+            | tar -xz -C "\$tmp_dir" --strip-components=1
+          for dir in deploy scripts infra; do
+            rm -rf "/opt/lockhaven/\$dir"
+            cp -a "\$tmp_dir/\$dir" "/opt/lockhaven/\$dir"
+          done
+          chmod 0755 scripts/*.sh infra/aws/*.sh infra/systemd/vpnctl infra/systemd/*.sh
+          set -a
+          . /opt/lockhaven/aws.env
+          set +a
+          bash infra/aws/render-env.sh
+          bash scripts/remote-compose-update.sh
+          EOF
 
-      - name: Pull images, migrate, and restart
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-        run: |
-          user="${DEPLOY_SSH_USER:-root}"
-          host="$DEPLOY_HOST"
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "${user}@${host}" \
-            "/opt/lockhaven/scripts/remote-compose-update.sh"
+          parameters="$(jq -n --arg script "$remote_script" \
+            '{commands: ["bash -c " + ($script | @sh)], executionTimeout: ["1800"]}')"
+
+          command_id="$(
+            aws ssm send-command \
+              --instance-ids "$HUB_INSTANCE_ID" \
+              --document-name AWS-RunShellScript \
+              --comment "Deploy ${COMMIT:0:7}" \
+              --parameters "$parameters" \
+              --query Command.CommandId \
+              --output text
+          )"
+          echo "SSM command ${command_id}"
+
+          status=Pending
+          for _ in $(seq 1 180); do
+            sleep 10
+            status="$(
+              aws ssm get-command-invocation \
+                --command-id "$command_id" \
+                --instance-id "$HUB_INSTANCE_ID" \
+                --query Status \
+                --output text 2>/dev/null || echo Pending
+            )"
+            case "$status" in
+              Pending|InProgress|Delayed) continue ;;
+              *) break ;;
+            esac
+          done
+
+          aws ssm get-command-invocation \
+            --command-id "$command_id" \
+            --instance-id "$HUB_INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' \
+            --output text || true
+
+          echo "Deploy finished with status ${status}"
+          [ "$status" = "Success" ]

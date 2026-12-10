@@ -26,16 +26,15 @@ workflow) and type `deploy` to confirm. That job SSHs to the host, syncs
 migrations, and restarts the stack via
 [`scripts/remote-compose-update.sh`](../scripts/remote-compose-update.sh).
 
-One-time setup:
+One-time setup (AWS hub from `infra/terraform-aws`):
 
-1. Create a dedicated SSH key for deploys (do not reuse a personal laptop key
-   if you can avoid it).
-2. Install the public key in `authorized_keys` for the deploy user on the
-   droplet (default user is `root`).
-3. In the GitHub repository settings, add secrets:
-   - `DEPLOY_HOST` — droplet IP or hostname (for example `159.89.33.148`)
-   - `DEPLOY_SSH_PRIVATE_KEY` — the matching private key
-   - `DEPLOY_SSH_USER` — optional; defaults to `root`
+1. Add repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_HUB_INSTANCE_ID`
+   from the Terraform outputs `deploy_role_arn` and `hub_instance_id`.
+   `AWS_REGION` is optional and defaults to `us-east-1`.
+2. Create `/opt/lockhaven/aws.env` on the hub as described in
+   `infra/terraform-aws/README.md`.
+3. Remove the old repository secrets `DEPLOY_HOST`, `DEPLOY_SSH_PRIVATE_KEY`
+   and `DEPLOY_SSH_USER`; the workflow no longer uses SSH.
 4. Remove repository variable `AUTO_DEPLOY` if it is still set (auto-deploy
    on `main` is no longer used).
 

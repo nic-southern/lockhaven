@@ -139,6 +139,27 @@ export LOCKHAVEN_EXTERNAL_DB=1
 `GUACAMOLE_DATABASE_URL` in Parameter Store must point at the RDS endpoint
 with `?sslmode=require`.
 
+## Deploying updates
+
+Actions → Deploy assumes the `deploy_role_arn` role through GitHub OIDC and
+runs the update on the hub with SSM Run Command. The hub downloads the deploy
+files for the exact commit, renders `.env.deploy` from Parameter Store, then
+runs `scripts/remote-compose-update.sh`.
+
+Set two repository variables (Settings → Secrets and variables → Actions →
+Variables): `AWS_DEPLOY_ROLE_ARN` and `AWS_HUB_INSTANCE_ID`, from the Terraform
+outputs of the same names. `AWS_REGION` is optional.
+
+The hub needs `/opt/lockhaven/aws.env` (root, mode 600, no secrets in it):
+
+```bash
+LOCKHAVEN_PARAMETER_PREFIX=/lockhaven/prod
+LOCKHAVEN_DB_SECRET_ARN=<database_password_secret_arn output>
+LOCKHAVEN_DB_HOST=<database_endpoint output>
+LOCKHAVEN_COMPOSE_OVERRIDE_FILE=deploy/production.aws.compose.yml
+LOCKHAVEN_EXTERNAL_DB=1
+```
+
 ## Migration runbook
 
 Plan for a maintenance window of about 30 minutes. Devices reconnect on their
@@ -171,8 +192,6 @@ own once DNS points at the new address.
 
 ## Known gaps in this draft
 
-- The Deploy workflow still uses SSH. Switching it to the OIDC role and
-  `aws ssm send-command` is a follow-up.
 - `scripts/backup.sh` and `scripts/restore.sh` have not been tested against
   RDS. RDS disallows a few superuser-only statements that `pg_restore` may
   emit; expect to pass `--no-owner --no-privileges`.
