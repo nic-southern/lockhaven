@@ -76,3 +76,7 @@ apps/lockhaven-field/**/ephemeral/
 # Label print helper local venv (auto-created by print-asset-labels.sh)
 scripts/.venv-labels/
 scripts/.cache/
+infra/terraform-aws/terraform.tfvars
+infra/terraform-aws/.terraform/
+infra/terraform-aws/*.tfstate
+infra/terraform-aws/*.tfstate.*
