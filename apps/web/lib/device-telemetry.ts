@@ -26,6 +26,15 @@ type TransactionClient = Parameters<typeof db.transaction>[0] extends (
   ? T
   : never
 
+/**
+ * How stale an unchanged package's `lastSeenAt` may get before a check-in
+ * rewrites it. Agents report every minute; refreshing hourly keeps the
+ * "last seen" column meaningful without rewriting every row each time.
+ */
+export const PACKAGE_LAST_SEEN_REFRESH_MS = 60 * 60 * 1000
+
+const PACKAGE_INSERT_BATCH = 500
+
 function metricsRow(
   deviceId: string,
   now: Date,
@@ -73,17 +82,19 @@ async function applyPackageDiff(
       )
   }
 
-  for (const pkg of diff.added) {
-    await tx.insert(devicePackages).values({
-      deviceId,
-      name: pkg.name,
-      version: pkg.version,
-      source: pkg.source,
-      availableVersion: pkg.availableVersion,
-      updateSeverity: pkg.updateSeverity,
-      installImmediately: pkg.installImmediately,
-      lastSeenAt: now,
-    })
+  for (let i = 0; i < diff.added.length; i += PACKAGE_INSERT_BATCH) {
+    await tx.insert(devicePackages).values(
+      diff.added.slice(i, i + PACKAGE_INSERT_BATCH).map((pkg) => ({
+        deviceId,
+        name: pkg.name,
+        version: pkg.version,
+        source: pkg.source,
+        availableVersion: pkg.availableVersion,
+        updateSeverity: pkg.updateSeverity,
+        installImmediately: pkg.installImmediately,
+        lastSeenAt: now,
+      }))
+    )
   }
 
   for (const { next: pkg } of diff.updated) {
@@ -105,15 +116,22 @@ async function applyPackageDiff(
       )
   }
 
-  for (const pkg of diff.unchanged) {
+  // Unchanged packages only need `lastSeenAt` moved forward. A device reports
+  // hundreds of packages on every check-in, so touching each row every time
+  // dominated database load. One statement per device refreshes the rows
+  // whose timestamp has gone stale; removed rows are already deleted and
+  // added or updated rows already carry `now`.
+  if (diff.unchanged.length > 0) {
     await tx
       .update(devicePackages)
       .set({ lastSeenAt: now })
       .where(
         and(
           eq(devicePackages.deviceId, deviceId),
-          eq(devicePackages.name, pkg.name),
-          eq(devicePackages.source, pkg.source)
+          lt(
+            devicePackages.lastSeenAt,
+            new Date(now.getTime() - PACKAGE_LAST_SEEN_REFRESH_MS)
+          )
         )
       )
   }
@@ -167,12 +185,17 @@ async function applyTitleDiff(
       )
   }
 
-  for (const item of diff.unchanged) {
+  // Titles are few per device and the Console reads the newest `lastSeenAt`
+  // as the collection time, so refresh them all in one statement.
+  if (diff.unchanged.length > 0) {
     await tx
       .update(deviceTitles)
       .set({ lastSeenAt: now })
       .where(
-        and(eq(deviceTitles.deviceId, deviceId), eq(deviceTitles.key, item.key))
+        and(
+          eq(deviceTitles.deviceId, deviceId),
+          lt(deviceTitles.lastSeenAt, now)
+        )
       )
   }
 
