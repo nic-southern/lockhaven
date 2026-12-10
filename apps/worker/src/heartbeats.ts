@@ -68,6 +68,9 @@ export class JobHeartbeatStore {
     let oldestWaitingAgeMs: number | null = null
 
     for (const job of [...waitingJobs, ...activeJobs]) {
+      // A job listed in a state can finish and be removed (removeOnComplete)
+      // before its record is read, which leaves a hole in the result.
+      if (!job) continue
       const marked = job.processedOn ?? job.timestamp
       if (!marked) continue
       const ageMs = now - marked

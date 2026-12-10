@@ -1173,9 +1173,14 @@ async function main() {
         })
         throw error
       } finally {
-        await heartbeatStore.recordQueue(queue)
-        if (job.name === "flow-ingest") {
-          await heartbeatStore.recordFlowLog(flowLogPath)
+        // Health bookkeeping must never turn a finished job into a failure.
+        try {
+          await heartbeatStore.recordQueue(queue)
+          if (job.name === "flow-ingest") {
+            await heartbeatStore.recordFlowLog(flowLogPath)
+          }
+        } catch (error) {
+          console.warn("worker health bookkeeping failed", job.name, error)
         }
       }
     },
