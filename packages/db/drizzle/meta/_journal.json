@@ -344,6 +344,13 @@
       "when": 1784000000000,
       "tag": "0058_asset_is_container",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1784100000000,
+      "tag": "0059_log_export_connectors",
+      "breakpoints": true
     }
   ]
 }

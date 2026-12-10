@@ -28,6 +28,8 @@ import {
   type AlertKind,
   type AlertStatus,
   type AuditSeverity,
+  type LogExportConnectorType,
+  type LogExportStream,
   type NotificationChannelType,
   type NotificationDeliveryEvent,
   type NotificationDeliveryStatus,
@@ -1253,6 +1255,9 @@ export const connectionEvents = pgTable(
     occurredAtIdx: index("connection_events_occurred_at_idx").on(
       table.occurredAt
     ),
+    organizationCreatedIdx: index(
+      "connection_events_organization_created_idx"
+    ).on(table.organizationId, table.createdAt),
     deviceOccurredIdx: index("connection_events_device_occurred_idx").on(
       table.deviceId,
       table.occurredAt
@@ -1416,6 +1421,87 @@ export const notificationDeliveries = pgTable(
       table.channelId,
       table.createdAt
     ),
+  })
+)
+
+/**
+ * Per-organization connectors that forward the audit log, alerts, VPN
+ * activity and connection flows to an outside log store (an OTLP/HTTP
+ * collector, Axiom, or any SIEM that speaks OTLP). Header values hold API
+ * tokens, so they are stored encrypted in `config.headers`.
+ */
+export const logExportConnectors = pgTable(
+  "log_export_connectors",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type").$type<LogExportConnectorType>().notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    config: jsonb("config")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    streams: jsonb("streams")
+      .$type<LogExportStream[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Audit-derived records below this severity are not forwarded. */
+    minSeverity: text("min_severity")
+      .$type<AuditSeverity>()
+      .notNull()
+      .default("info"),
+    /** Also forward hub-wide events that belong to no organization. */
+    includeHubEvents: boolean("include_hub_events").notNull().default(false),
+    lastExportedAt: timestamp("last_exported_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    exportedRecords: bigint("exported_records", { mode: "number" })
+      .notNull()
+      .default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    organizationIdx: index("log_export_connectors_organization_idx").on(
+      table.organizationId
+    ),
+  })
+)
+
+/**
+ * How far each connector has read each source table. Rows are read in
+ * (created_at, id) order, so the pair is a stable resume point.
+ */
+export const logExportCursors = pgTable(
+  "log_export_cursors",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    connectorId: uuid("connector_id")
+      .notNull()
+      .references(() => logExportConnectors.id, { onDelete: "cascade" }),
+    /** `audit_events` or `connection_events`. */
+    source: text("source").notNull(),
+    cursorAt: timestamp("cursor_at", { withTimezone: true }).notNull(),
+    cursorId: uuid("cursor_id"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    connectorSourceIdx: uniqueIndex(
+      "log_export_cursors_connector_source_idx"
+    ).on(table.connectorId, table.source),
   })
 )
 
@@ -1744,6 +1830,7 @@ export type Ticket = typeof tickets.$inferSelect
 export type TicketComment = typeof ticketComments.$inferSelect
 export type MaintenanceWindow = typeof maintenanceWindows.$inferSelect
 export type NotificationChannel = typeof notificationChannels.$inferSelect
+export type LogExportConnector = typeof logExportConnectors.$inferSelect
 export type NotificationDelivery = typeof notificationDeliveries.$inferSelect
 export type DeviceUptimeDaily = typeof deviceUptimeDaily.$inferSelect
 export type ReportSchedule = typeof reportSchedules.$inferSelect
