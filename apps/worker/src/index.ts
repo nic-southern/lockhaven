@@ -11,6 +11,7 @@ import { inArray, isNotNull, lt, lte } from "drizzle-orm"
 import {
   evaluateAfterHoursSites,
   evaluatePlaybooks,
+  runLogExport,
   tryLinkDevicesToAssets,
 } from "@nms/api-contract"
 import {
@@ -1040,6 +1041,7 @@ const schedules: Array<{ name: string; everyMs: number }> = [
   { name: "refresh-sessions", everyMs: 15_000 },
   { name: "flow-ingest", everyMs: 15_000 },
   { name: "notify", everyMs: 15_000 },
+  { name: "log-export", everyMs: 15_000 },
   { name: "escalate-alerts", everyMs: 60_000 },
   { name: "rollup-connections", everyMs: 10 * 60 * 1000 },
   { name: "rollup-uptime", everyMs: 60 * 60 * 1000 },
@@ -1121,6 +1123,9 @@ async function main() {
             break
           case "notify":
             await processNotificationDeliveries()
+            break
+          case "log-export":
+            await runLogExport()
             break
           case "escalate-alerts":
             await runEscalateAlerts()

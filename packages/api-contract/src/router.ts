@@ -39,6 +39,7 @@ import { dashboardRouter } from "./routers/dashboard"
 import { devicesRouter } from "./routers/devices"
 import { maintenanceRouter } from "./routers/maintenance"
 import { networkRouter } from "./routers/network"
+import { logExportRouter } from "./routers/log-export"
 import { notificationsRouter } from "./routers/notifications"
 import { reportsRouter } from "./routers/reports"
 import { fleetRouter } from "./routers/fleet"
@@ -1051,6 +1052,7 @@ export const appRouter = createTRPCRouter({
   access: accessRouter,
   users: usersRouter,
   apiKeys: apiKeysRouter,
+  logExport: logExportRouter,
   notifications: notificationsRouter,
   tickets: ticketsRouter,
   sso: ssoRouter,

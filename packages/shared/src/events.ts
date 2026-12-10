@@ -69,6 +69,9 @@ const severityByEventType: Partial<Record<AuditEventType, AuditSeverity>> = {
   notification_channel_created: "notice",
   notification_channel_updated: "notice",
   notification_channel_deleted: "notice",
+  log_export_created: "notice",
+  log_export_updated: "notice",
+  log_export_deleted: "warning",
   ticket_opened: "notice",
   ticket_created: "notice",
   ticket_updated: "notice",
@@ -219,6 +222,69 @@ export type NotificationDeliveryStatus =
 export const notificationDeliveryStatusSchema = z.enum(
   notificationDeliveryStatuses
 )
+
+/**
+ * What a log export connector can forward. `alerts`, `vpn` and `audit` are
+ * slices of the audit log split by event type; `flows` is the per-connection
+ * log from the concentrator firewall.
+ */
+export const logExportStreams = ["alerts", "vpn", "audit", "flows"] as const
+export type LogExportStream = (typeof logExportStreams)[number]
+export const logExportStreamSchema = z.enum(logExportStreams)
+
+export const logExportStreamLabels: Record<LogExportStream, string> = {
+  alerts: "Alerts",
+  vpn: "VPN activity",
+  audit: "Audit log",
+  flows: "Connection flows",
+}
+
+export const logExportConnectorTypes = ["otlp"] as const
+export type LogExportConnectorType = (typeof logExportConnectorTypes)[number]
+export const logExportConnectorTypeSchema = z.enum(logExportConnectorTypes)
+
+/** Audit event types forwarded under the `alerts` stream. */
+export const logExportAlertEventTypes = [
+  "alert_raised",
+  "alert_acknowledged",
+  "alert_resolved",
+  "alert_snoozed",
+  "alert_escalated",
+] as const
+
+/** Audit event types forwarded under the `vpn` stream. */
+export const logExportVpnEventTypes = [
+  "vpn_peer_up",
+  "vpn_peer_down",
+  "vpn_endpoint_changed",
+  "firewall_synced",
+  "firewall_sync_failed",
+  "admin_vpn_created",
+  "admin_vpn_reissued",
+  "admin_vpn_revoked",
+  "admin_vpn_updated",
+  "admin_vpn_deleted",
+  "admin_vpn_peer_added",
+  "device_tunnel_reissued",
+  "route_policy_created",
+  "route_policy_updated",
+  "route_policy_deleted",
+  "route_policy_default_changed",
+  "route_policy_devices_reassigned",
+] as const
+
+/** Which stream an audit event belongs to. */
+export function logExportStreamForAuditEvent(
+  eventType: string
+): Exclude<LogExportStream, "flows"> {
+  if ((logExportAlertEventTypes as readonly string[]).includes(eventType)) {
+    return "alerts"
+  }
+  if ((logExportVpnEventTypes as readonly string[]).includes(eventType)) {
+    return "vpn"
+  }
+  return "audit"
+}
 
 /** Hours a device must be silent before an offline alert opens. */
 export const DEVICE_OFFLINE_ALERT_HOURS = 24
