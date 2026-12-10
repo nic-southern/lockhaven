@@ -185,9 +185,10 @@ Images `lockhaven-web` and `lockhaven-worker` publish to GHCR from `main`.
 The live host is **not** updated automatically.
 
 When ready, run **Actions → Deploy → Run workflow** and type `deploy` to
-confirm. That job SSHs to the host, syncs Compose and host helpers, pulls
-images, migrates, and restarts. Requires repository secrets `DEPLOY_HOST` and
-`DEPLOY_SSH_PRIVATE_KEY` (optional `DEPLOY_SSH_USER`).
+confirm. That job assumes an AWS role through GitHub OIDC and runs the update
+on the hub over SSM: it syncs Compose and host helpers, renders the env file,
+pulls images, migrates, and restarts. Requires repository variables
+`AWS_DEPLOY_ROLE_ARN` and `AWS_HUB_INSTANCE_ID`.
 
 Full paths (Terraform bootstrap, DIY existing host, image pull credentials):
 **[docs/deployment.md](docs/deployment.md)**.

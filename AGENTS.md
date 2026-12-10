@@ -71,9 +71,12 @@ The current public repository is
   Compose stack, applies database migrations, and refreshes the admin user.
 - Production deploys pull images from GHCR and require `GHCR_USER` plus
   `GHCR_READ_TOKEN` during bootstrap.
-- After images publish from `main`, deploy manually via Actions → Deploy
-  (type `deploy` to confirm). Requires secrets `DEPLOY_HOST` /
-  `DEPLOY_SSH_PRIVATE_KEY`. See `docs/deployment.md`.
+- Production runs on AWS (`infra/terraform-aws`). After images publish from
+  `main`, deploy manually via Actions → Deploy (type `deploy` to confirm). It
+  assumes an IAM role through GitHub OIDC and runs the update on the hub over
+  SSM. Requires repository variables `AWS_DEPLOY_ROLE_ARN` and
+  `AWS_HUB_INSTANCE_ID`, and `/opt/lockhaven/aws.env` on the hub (see
+  `infra/terraform-aws/README.md`).
 - `scripts/remote-compose-update.sh` runs pull, migrate, and restart on an
   existing `/opt/lockhaven` host.
 
