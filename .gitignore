@@ -80,3 +80,5 @@ infra/terraform-aws/terraform.tfvars
 infra/terraform-aws/.terraform/
 infra/terraform-aws/*.tfstate
 infra/terraform-aws/*.tfstate.*
+infra/terraform-aws/backend.tf
+*.tfplan
