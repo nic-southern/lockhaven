@@ -1,0 +1,65 @@
+# Override for hosts whose databases live on Amazon RDS instead of in local
+# containers. Use it together with the base file:
+#
+#   docker compose --env-file .env.deploy \
+#     -f deploy/production.compose.yml \
+#     -f deploy/production.aws.compose.yml up -d
+#
+# Requires Docker Compose 2.24 or newer (for the !override tag) and these
+# values in .env.deploy:
+#
+#   DATABASE_HOST            RDS endpoint hostname
+#   DATABASE_URL             owner connection, with ?sslmode=require
+#   WEB_DATABASE_URL         restricted Console role, with ?sslmode=require
+#   GUACAMOLE_DB_PASSWORD    password of the guacamole role on RDS
+#
+# The RDS certificate bundle must be at /opt/lockhaven/rds-ca.pem;
+# infra/aws/render-env.sh downloads it.
+services:
+  # The local database containers stay defined so the base file is unchanged,
+  # but they only start when the local-db profile is requested.
+  postgres:
+    profiles:
+      - local-db
+
+  guacamole-db:
+    profiles:
+      - local-db
+
+  guacamole:
+    environment:
+      POSTGRESQL_HOSTNAME: ${DATABASE_HOST:?Set DATABASE_HOST to the RDS endpoint}
+      POSTGRESQL_SSL_MODE: require
+    depends_on: !override
+      guacd:
+        condition: service_started
+
+  web:
+    environment:
+      DATABASE_URL: ${WEB_DATABASE_URL:?Set WEB_DATABASE_URL to the RDS connection for the Console role}
+      NODE_EXTRA_CA_CERTS: /etc/lockhaven/rds-ca.pem
+    volumes:
+      - /opt/lockhaven/rds-ca.pem:/etc/lockhaven/rds-ca.pem:ro
+    depends_on: !override
+      redis:
+        condition: service_healthy
+
+  worker:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the RDS owner connection}
+      NODE_EXTRA_CA_CERTS: /etc/lockhaven/rds-ca.pem
+    volumes:
+      - /opt/lockhaven/rds-ca.pem:/etc/lockhaven/rds-ca.pem:ro
+    depends_on: !override
+      redis:
+        condition: service_healthy
+
+  migrate:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the RDS owner connection}
+      NODE_EXTRA_CA_CERTS: /etc/lockhaven/rds-ca.pem
+    volumes:
+      - /opt/lockhaven/rds-ca.pem:/etc/lockhaven/rds-ca.pem:ro
+    depends_on: !override
+      redis:
+        condition: service_healthy

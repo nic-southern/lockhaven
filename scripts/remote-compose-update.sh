@@ -7,6 +7,12 @@ set -euo pipefail
 ROOT_DIR="${LOCKHAVEN_ROOT:-/opt/lockhaven}"
 COMPOSE_FILE="${LOCKHAVEN_COMPOSE_FILE:-deploy/production.compose.yml}"
 ENV_FILE="${LOCKHAVEN_ENV_FILE:-.env.deploy}"
+# Optional second compose file layered over the first, for example
+# deploy/production.aws.compose.yml on hosts that use Amazon RDS.
+COMPOSE_OVERRIDE_FILE="${LOCKHAVEN_COMPOSE_OVERRIDE_FILE:-}"
+# Set to 1 when both databases live outside this host. The local Postgres
+# containers are then neither started nor waited for.
+EXTERNAL_DB="${LOCKHAVEN_EXTERNAL_DB:-0}"
 
 cd "$ROOT_DIR"
 
@@ -20,8 +26,18 @@ if [ ! -f "$COMPOSE_FILE" ]; then
   exit 1
 fi
 
+if [ -n "$COMPOSE_OVERRIDE_FILE" ] && [ ! -f "$COMPOSE_OVERRIDE_FILE" ]; then
+  echo "Missing ${ROOT_DIR}/${COMPOSE_OVERRIDE_FILE}" >&2
+  exit 1
+fi
+
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  if [ -n "$COMPOSE_OVERRIDE_FILE" ]; then
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" \
+      -f "$COMPOSE_OVERRIDE_FILE" "$@"
+  else
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  fi
 }
 
 # Host-side helpers shipped alongside the compose file. The worker container
@@ -46,16 +62,20 @@ echo "Pulling images..."
 compose pull
 
 echo "Ensuring data plane is up..."
-compose up -d postgres redis guacamole-db guacd traefik
+if [ "$EXTERNAL_DB" = "1" ]; then
+  compose up -d redis guacd traefik
+else
+  compose up -d postgres redis guacamole-db guacd traefik
 
-echo "Waiting for Postgres..."
-for _ in $(seq 1 60); do
-  if compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d nms_vpn >/dev/null 2>&1; then
-    break
-  fi
-  sleep 2
-done
-compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d nms_vpn
+  echo "Waiting for Postgres..."
+  for _ in $(seq 1 60); do
+    if compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d nms_vpn >/dev/null 2>&1; then
+      break
+    fi
+    sleep 2
+  done
+  compose exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d nms_vpn
+fi
 
 echo "Waiting for Redis..."
 for _ in $(seq 1 60); do
@@ -66,7 +86,9 @@ for _ in $(seq 1 60); do
 done
 compose exec -T redis redis-cli ping
 
-if ! grep -q '^WEB_DB_PASSWORD=' "$ENV_FILE"; then
+# With an external database the env file is rendered from the parameter store
+# and must already carry these values.
+if [ "$EXTERNAL_DB" != "1" ] && ! grep -q '^WEB_DB_PASSWORD=' "$ENV_FILE"; then
   echo "Adding restricted web database credentials..."
   web_db_password="$(openssl rand -hex 16)"
   {
