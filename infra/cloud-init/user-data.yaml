@@ -8,9 +8,33 @@ packages:
   - iptables-persistent
   - openssh-server
   - openssl
+  - unattended-upgrades
   - ulogd2
   - ulogd2-json
   - wireguard
+
+# Daily Ubuntu security updates, with a reboot at 09:45 UTC when one needs it.
+# Same files as infra/systemd/install-auto-patching.sh, which applies them to
+# a running host; keep both in step.
+write_files:
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      // Managed by Lockhaven (infra/systemd/install-auto-patching.sh).
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Download-Upgradeable-Packages "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+  - path: /etc/apt/apt.conf.d/52lockhaven-unattended-upgrades
+    permissions: "0644"
+    content: |
+      // Managed by Lockhaven (infra/systemd/install-auto-patching.sh).
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "09:45";
+      Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+      Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
+      Unattended-Upgrade::SyslogEnable "true";
 
 runcmd:
   # Connection flow log consumed by the worker; ulogd2 is configured by

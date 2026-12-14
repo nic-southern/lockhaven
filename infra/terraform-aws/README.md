@@ -160,6 +160,25 @@ LOCKHAVEN_COMPOSE_OVERRIDE_FILE=deploy/production.aws.compose.yml
 LOCKHAVEN_EXTERNAL_DB=1
 ```
 
+## Patching
+
+The hub installs Ubuntu security updates every day with unattended-upgrades.
+When an update needs a reboot (kernel, libc, systemd), it reboots at 09:45 UTC
+that day: 03:45 in Chicago (04:45 in summer), after the Sunday RDS window.
+The reboot drops WireGuard peers for a minute or two; they reconnect on their
+own. Docker's packages are not upgraded unattended, since a dockerd upgrade
+restarts every container.
+
+New hosts get this from cloud-init. Terraform ignores `user_data` changes on
+the hub, so a running hub needs it applied once:
+
+```bash
+sudo /opt/lockhaven/infra/systemd/install-auto-patching.sh
+```
+
+Set `LOCKHAVEN_REBOOT_TIME=HH:MM` (UTC) to pick another reboot time. Run logs
+are in `/var/log/unattended-upgrades/`.
+
 ## Migration runbook
 
 Plan for a maintenance window of about 30 minutes. Devices reconnect on their
