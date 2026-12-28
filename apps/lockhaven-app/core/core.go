@@ -96,6 +96,8 @@ var (
 func codeFor(err error) string {
 	changed := new(shell.HostChangedError)
 	switch {
+	case errors.Is(err, shell.ErrNoKeys):
+		return "no_keys"
 	case errors.Is(err, shell.ErrLogin):
 		return "login"
 	case errors.Is(err, screen.ErrPassword):

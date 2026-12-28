@@ -234,12 +234,13 @@ class _Row extends StatelessWidget {
     final colors = theme.colorScheme;
     final left = this.left;
     return Row(
+      spacing: 8,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, overflow: TextOverflow.ellipsis),
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
               Text(
                 detail,
                 style: theme.textTheme.bodySmall

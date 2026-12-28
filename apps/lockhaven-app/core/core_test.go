@@ -274,6 +274,10 @@ func TestLoginFailuresAndHostKeys(t *testing.T) {
 	if out := c.ask(open); out.Code != "login" {
 		t.Fatalf("wrong password: %+v", out)
 	}
+	open.Password = ""
+	if out := c.ask(open); out.Code != "no_keys" {
+		t.Fatalf("nothing to sign in with: %+v", out)
+	}
 	open.Password = "opensesame"
 	c.must(open)
 	c.waitFor(1, "ready$ ")
