@@ -1,0 +1,242 @@
+// Command lab is a stand-in Console for working on the app without a real one.
+// It signs anybody in, runs a VPN server, and passes one device on to an SSH
+// and a VNC server on this computer. Never expose it to a network.
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/nic-southern/lockhaven/apps/lockhaven-app/core/lab"
+)
+
+type object = map[string]any
+
+type session struct {
+	service string
+	expires time.Time
+}
+
+type console struct {
+	vpn   *lab.Lab
+	ca    ssh.Signer
+	delay time.Duration
+
+	mu       sync.Mutex
+	sessions map[string]*session
+	profile  object
+	next     int
+}
+
+var ports = map[string]int{"ssh": 22, "vnc": 5900}
+
+func main() {
+	listen := flag.String("listen", "127.0.0.1:3900", "address of the stand-in Console")
+	sshTarget := flag.String("ssh", "127.0.0.1:22", "SSH server behind the device")
+	vncTarget := flag.String("vnc", "127.0.0.1:5900", "VNC server behind the device")
+	caFile := flag.String("ca", "", "write the public key that signs logins here, for TrustedUserCAKeys")
+	delay := flag.Duration("delay", time.Second, "how long the VPN takes to open a new session")
+	flag.Parse()
+
+	vpn, err := lab.Start()
+	check(err)
+	check(vpn.Serve(22, *sshTarget))
+	check(vpn.Serve(5900, *vncTarget))
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	check(err)
+	ca, err := ssh.NewSignerFromKey(private)
+	check(err)
+	if *caFile != "" {
+		check(os.WriteFile(*caFile, ssh.MarshalAuthorizedKey(ca.PublicKey()), 0o644)) // #nosec G306 -- a public key
+	}
+	c := &console{vpn: vpn, ca: ca, delay: *delay, sessions: map[string]*session{}}
+	go func() {
+		for range time.Tick(200 * time.Millisecond) {
+			c.sync()
+		}
+	}()
+	server := &http.Server{Addr: *listen, Handler: c, ReadHeaderTimeout: 5 * time.Second}
+	log.Printf("stand-in Console on http://%s", *listen)
+	check(server.ListenAndServe())
+}
+
+func check(err error) {
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// sync opens the ports of live sessions and blocks the rest.
+func (c *console) sync() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	live := map[string]bool{}
+	for id, s := range c.sessions {
+		if time.Now().After(s.expires) {
+			delete(c.sessions, id)
+			continue
+		}
+		live[s.service] = true
+	}
+	for service, port := range ports {
+		if live[service] {
+			time.AfterFunc(c.delay, func() { c.vpn.Open(port) })
+		} else {
+			c.vpn.Shut(port)
+		}
+	}
+}
+
+func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/field/auth":
+		back, err := url.Parse(r.URL.Query().Get("redirect_uri"))
+		if err != nil || back.Hostname() != "127.0.0.1" {
+			http.Error(w, "bad redirect", http.StatusBadRequest)
+			return
+		}
+		back.RawQuery = url.Values{"code": {"lab"}, "state": {r.URL.Query().Get("state")}}.Encode()
+		http.Redirect(w, r, back.String(), http.StatusFound)
+		return
+	case "/api/field/auth/exchange":
+		reply(w, object{
+			"token": "lab-token", "sessionId": "lab", "expiresAt": time.Now().Add(12 * time.Hour).UTC(),
+			"user": object{"id": "lab-user", "email": "person@example.com", "name": "Lab person"},
+		})
+		return
+	case "/api/field/auth/revoke":
+		reply(w, object{})
+		return
+	}
+	procedure, found := strings.CutPrefix(r.URL.Path, "/api/trpc/")
+	if !found || r.Header.Get("Authorization") != "Bearer lab-token" {
+		w.WriteHeader(http.StatusUnauthorized)
+		reply(w, object{"error": object{"message": "Sign in to continue."}})
+		return
+	}
+	input := object{}
+	if r.Method == http.MethodPost {
+		_ = json.NewDecoder(r.Body).Decode(&input)
+	}
+	data, err := c.call(procedure, input)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		reply(w, object{"error": object{"message": err.Error()}})
+		return
+	}
+	reply(w, object{"result": object{"data": data}})
+}
+
+func reply(w http.ResponseWriter, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func (c *console) call(procedure string, input object) (any, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	group, _ := input["groupId"].(string)
+	minutes, _ := input["minutes"].(float64)
+	length := time.Duration(minutes * float64(time.Minute))
+	switch procedure {
+	case "devices.list":
+		return devices(), nil
+	case "adminVpn.list":
+		if c.profile == nil {
+			return []object{}, nil
+		}
+		return []object{c.profile}, nil
+	case "adminVpn.create":
+		c.profile = object{
+			"id": "lab-tunnel", "organizationId": input["organizationId"], "label": input["label"],
+			"isOwnProfile": true, "revokedAt": nil, "requireSessions": false,
+		}
+		return object{"profile": c.profile, "config": c.vpn.ClientConfig}, nil
+	case "adminVpn.reissue":
+		return object{"profile": c.profile, "config": c.vpn.ClientConfig}, nil
+	case "adminVpn.update":
+		c.profile["requireSessions"] = input["requireSessions"]
+		return c.profile, nil
+	case "accessSessions.start":
+		service, _ := input["serviceType"].(string)
+		if ports[service] == 0 || input["reason"] == "" {
+			return nil, fmt.Errorf("a service and a reason are needed")
+		}
+		if c.profile["requireSessions"] != true {
+			return nil, fmt.Errorf("the tunnel does not require sessions")
+		}
+		c.next++
+		group = fmt.Sprintf("lab-%d", c.next)
+		s := &session{service: service, expires: time.Now().Add(length)}
+		c.sessions[group] = s
+		log.Printf("session %s: %s for %v", group, service, length)
+		return object{
+			"status": "active", "groupId": group, "expiresAt": s.expires.UTC(),
+			"devices": []object{{"address": lab.DeviceAddress, "port": ports[service]}},
+		}, nil
+	case "accessSessions.extend", "accessSessions.end", "accessSessions.sshCertificate":
+		s := c.sessions[group]
+		if s == nil {
+			return nil, fmt.Errorf("this session already ended")
+		}
+		switch procedure {
+		case "accessSessions.extend":
+			s.expires = s.expires.Add(length)
+			return object{"groupId": group, "expiresAt": s.expires.UTC()}, nil
+		case "accessSessions.end":
+			delete(c.sessions, group)
+			log.Printf("session %s ended", group)
+			return object{"ended": 1}, nil
+		}
+		text, _ := input["publicKey"].(string)
+		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
+		if err != nil {
+			return nil, err
+		}
+		cert := &ssh.Certificate{
+			Key: key, CertType: ssh.UserCert, KeyId: group, ValidPrincipals: []string{"tech"},
+			ValidAfter:  uint64(time.Now().Add(-time.Minute).Unix()), // #nosec G115
+			ValidBefore: uint64(s.expires.Unix()),                    // #nosec G115
+			Permissions: ssh.Permissions{Extensions: map[string]string{"permit-pty": ""}},
+		}
+		if err := cert.SignCert(rand.Reader, c.ca); err != nil {
+			return nil, err
+		}
+		return object{"certificates": []string{string(ssh.MarshalAuthorizedKey(cert))}}, nil
+	}
+	return nil, fmt.Errorf("the stand-in Console does not have %s", procedure)
+}
+
+func devices() []object {
+	row := func(id, name, site, version, state string, more object) object {
+		device := object{
+			"id": id, "organizationId": "lab", "siteName": site, "hostname": strings.ToLower(strings.ReplaceAll(name, " ", "-")),
+			"displayName": name, "osFamily": "linux", "osVersion": version, "connectivity": state,
+			"lastSeenAt": time.Now().Add(-50 * time.Hour).UTC(), "archivedAt": nil,
+			"infrastructure": false, "sshCertificatesEnabled": false,
+		}
+		for name, value := range more {
+			device[name] = value
+		}
+		return device
+	}
+	return []object{
+		row("d1", "Cabinet 03", "North Hall", "Debian 13", "online", object{"sshCertificatesEnabled": true}),
+		row("d2", "Cabinet 04", "North Hall", "Debian 13", "online", nil),
+		row("d3", "Cabinet 05", "North Hall", "Debian 13", "offline", nil),
+		row("d4", "Demo Cabinet", "Warehouse", "Debian 13", "online", object{"assetTag": "LH-0042"}),
+		row("d5", "Bench PC", "Warehouse", "Debian 13", "online", object{"infrastructure": true}),
+	}
+}

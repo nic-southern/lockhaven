@@ -1,0 +1,385 @@
+import "package:lockhaven_app/app_state.dart";
+import "package:lockhaven_app/hub.dart";
+import "package:lockhaven_app/screens/open_dialog.dart";
+import "package:lockhaven_app/screens/screen_view.dart";
+import "package:lockhaven_app/session.dart";
+import "package:lockhaven_app/theme.dart";
+import "package:material_ui/material_ui.dart";
+import "package:xterm2/xterm.dart";
+
+const _terminalColors = TerminalTheme(
+  cursor: Color(0xFFD5DEE3),
+  selection: Color(0x557EC8C0),
+  foreground: Color(0xFFD5DEE3),
+  background: Color(0xFF0F181F),
+  black: Color(0xFF1B262E),
+  red: Color(0xFFF07178),
+  green: Color(0xFF7FD6A4),
+  yellow: Color(0xFFE6C27A),
+  blue: Color(0xFF7FB2F0),
+  magenta: Color(0xFFC79BEA),
+  cyan: Color(0xFF7EC8C0),
+  white: Color(0xFFD5DEE3),
+  brightBlack: Color(0xFF6C7B85),
+  brightRed: Color(0xFFFF8F95),
+  brightGreen: Color(0xFFA0EABD),
+  brightYellow: Color(0xFFF5D897),
+  brightBlue: Color(0xFFA3CBFA),
+  brightMagenta: Color(0xFFDDBBF7),
+  brightCyan: Color(0xFFA6E3DC),
+  brightWhite: Color(0xFFFFFFFF),
+  searchHitBackground: Color(0xFFE6C27A),
+  searchHitBackgroundCurrent: Color(0xFF7FD6A4),
+  searchHitForeground: Color(0xFF0F181F),
+);
+
+const _terminalText = TerminalStyle(
+  fontSize: 14,
+  fontFamily: "JetBrains Mono",
+  fontFamilyFallback: [
+    "Noto Sans Mono",
+    "Hack",
+    "DejaVu Sans Mono",
+    "Consolas",
+    "Menlo",
+    "monospace",
+  ],
+);
+
+/// Everything open to one device: the terminal, the screen, or both.
+class SessionScreen extends StatefulWidget {
+  const SessionScreen(this.state, this.device, {super.key});
+
+  final AppState state;
+  final Device device;
+
+  @override
+  State<SessionScreen> createState() => _SessionScreenState();
+}
+
+class _SessionScreenState extends State<SessionScreen> {
+  /// The connection that has the whole width, or null to show them all.
+  Link? _alone;
+
+  AppState get state => widget.state;
+  Device get device => widget.device;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final links = state.linksFor(device.id);
+    final alone = links.length > 1 && links.contains(_alone) ? _alone : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 56,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          color: colors.surfaceContainerLowest,
+          child: Row(
+            spacing: 8,
+            children: [
+              Text(
+                device.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Expanded(
+                child: Text(
+                  device.site,
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              for (final service in Service.values)
+                if (state.openLink(device.id, service) == null)
+                  OutlinedButton(
+                    onPressed: () => askToOpen(context, state, device, service),
+                    child: Text("Open ${service.label}"),
+                  ),
+            ],
+          ),
+        ),
+        const Divider(),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, link) in [
+                for (final link in links)
+                  if (alone == null || link == alone) link,
+              ].indexed) ...[
+                if (index > 0) const VerticalDivider(),
+                Expanded(
+                  key: ObjectKey(link),
+                  child: _LinkPane(
+                    state,
+                    link,
+                    alone: alone != null,
+                    onAlone: links.length < 2
+                        ? null
+                        : () => setState(
+                              () => _alone = alone == null ? link : null,
+                            ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LinkPane extends StatelessWidget {
+  const _LinkPane(
+    this.state,
+    this.link, {
+    required this.alone,
+    required this.onAlone,
+  });
+
+  final AppState state;
+  final Link link;
+  final bool alone;
+  final VoidCallback? onAlone;
+
+  Future<void> _addTime(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final minutes = await askForTime(context);
+    if (minutes == null) return;
+    final problem = await state.extend(link, minutes);
+    if (problem != null) {
+      messenger.showSnackBar(SnackBar(content: Text(problem)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final link = this.link;
+    final left = link.left(state.now);
+    final timed = link.live && link.access != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          color: colors.surfaceContainer,
+          child: Row(
+            spacing: 8,
+            children: [
+              Text(
+                link.service.label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Expanded(
+                child: Text(
+                  link.reason,
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (onAlone != null)
+                OutlinedButton(
+                  onPressed: onAlone,
+                  child: Text(alone ? "Show both" : "Expand"),
+                ),
+              if (timed) ...[
+                Text(
+                  "${clock(left)} left",
+                  style: TextStyle(
+                    color: left.inMinutes < 5 ? colors.error : colors.primary,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: () => _addTime(context),
+                  child: const Text("Add time"),
+                ),
+              ],
+              OutlinedButton(
+                style: link.live
+                    ? OutlinedButton.styleFrom(foregroundColor: colors.error)
+                    : null,
+                onPressed: () =>
+                    link.live ? state.end(link) : state.dismiss(link),
+                child: Text(link.live ? "End session" : "Close"),
+              ),
+            ],
+          ),
+        ),
+        const Divider(),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (link is ShellLink)
+                TerminalView(
+                  link.terminal,
+                  focusNode: link.focus,
+                  theme: _terminalColors,
+                  textStyle: _terminalText,
+                  padding: const EdgeInsets.all(12),
+                  readOnly: link.phase != Phase.open,
+                )
+              else if (link is ScreenLink)
+                ScreenView(link),
+              if (link.phase != Phase.open) _Notice(state, link),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Covers a connection that isn't open, and says what to do about it.
+class _Notice extends StatelessWidget {
+  const _Notice(this.state, this.link);
+
+  final AppState state;
+  final Link link;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: const Color(0xB30F181F),
+      child: Center(
+        child: Container(
+          width: 360,
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: switch (link.phase) {
+              Phase.opening || Phase.open => [
+                  Text(link.message),
+                  const LinearProgressIndicator(),
+                ],
+              Phase.needsPassword => [
+                  _PasswordForm(state, link, key: ValueKey(link.id)),
+                ],
+              Phase.changedIdentity => [
+                  const Text(
+                    "This device's identity changed",
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const Text(
+                    "It's expected after a reinstall. Otherwise another "
+                    "machine may be answering in its place, so check first.",
+                  ),
+                  OutlinedButton(
+                    onPressed: () => state.trustNewIdentity(link),
+                    child: const Text("It was reinstalled, connect"),
+                  ),
+                ],
+              Phase.failed || Phase.ended => [
+                  Text(link.message),
+                  if (link.canReconnect(state.now))
+                    FilledButton(
+                      onPressed: () => state.connect(link),
+                      child: const Text("Connect again"),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: () => askToOpen(
+                        context,
+                        state,
+                        link.device,
+                        link.service,
+                      ),
+                      child: Text("Open ${link.service.label} again"),
+                    ),
+                ],
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PasswordForm extends StatefulWidget {
+  const _PasswordForm(this.state, this.link, {super.key});
+
+  final AppState state;
+  final Link link;
+
+  @override
+  State<_PasswordForm> createState() => _PasswordFormState();
+}
+
+class _PasswordFormState extends State<_PasswordForm> {
+  final _password = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // Autofocus would leave the keyboard with a terminal that's already open,
+    // and the password would be typed into it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_password.text.isEmpty) return;
+    widget.state.submitPassword(widget.link, _password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ssh = widget.link.service == Service.ssh;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Text(widget.link.message),
+        if (ssh)
+          Text(
+            "To use a key, run ssh-add and try again. Or enter the password.",
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        TextField(
+          controller: _password,
+          focusNode: _focus,
+          obscureText: true,
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            labelText: ssh ? "Password" : "VNC password",
+          ),
+        ),
+        Row(
+          spacing: 8,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (ssh)
+              OutlinedButton(
+                onPressed: () => widget.state.connect(widget.link),
+                child: const Text("Try keys again"),
+              ),
+            FilledButton(onPressed: _submit, child: const Text("Connect")),
+          ],
+        ),
+      ],
+    );
+  }
+}
