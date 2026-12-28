@@ -238,6 +238,12 @@ Tunnel-only and Android helpers are documented in
 - [Connected apps](docs/connected-apps.md)
 - [Database](docs/database.md)
 
+## License
+
+MIT. See [LICENSE](LICENSE). The vendored label printer tool in
+`third_party/ptouch-print` keeps its own license, GNU GPL v3, in
+[third_party/ptouch-print/COPYING](third_party/ptouch-print/COPYING).
+
 ## Repository
 
 Public source for Lockhaven Hub, Console, agent, Field, and deploy tooling.
