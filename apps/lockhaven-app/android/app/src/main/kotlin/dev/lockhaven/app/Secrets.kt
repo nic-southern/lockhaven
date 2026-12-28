@@ -19,6 +19,8 @@ class Secrets(context: Context) {
         val bytes = Base64.decode(saved.getString(name, null) ?: return null, Base64.NO_WRAP)
         return try {
             val cipher = Cipher.getInstance(ALGORITHM)
+            // The keystore made this nonce for this one value when it was saved.
+            // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_SIZE))
             cipher.updateAAD(name.toByteArray())
             String(cipher.doFinal(bytes, IV_SIZE, bytes.size - IV_SIZE))
