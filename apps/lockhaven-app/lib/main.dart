@@ -1,0 +1,76 @@
+import "dart:ui";
+
+import "package:lockhaven_app/app_state.dart";
+import "package:lockhaven_app/core.dart";
+import "package:lockhaven_app/screens/home.dart";
+import "package:lockhaven_app/screens/sign_in.dart";
+import "package:lockhaven_app/theme.dart";
+import "package:material_ui/material_ui.dart";
+import "package:path_provider/path_provider.dart";
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final directory = await getApplicationSupportDirectory();
+  await directory.create(recursive: true);
+  final state = AppState(
+    Core(directory.path),
+    Settings.open(directory.path),
+  );
+  runApp(LockhavenApp(state));
+  await state.start();
+}
+
+class LockhavenApp extends StatefulWidget {
+  const LockhavenApp(this.state, {super.key});
+
+  final AppState state;
+
+  @override
+  State<LockhavenApp> createState() => _LockhavenAppState();
+}
+
+class _LockhavenAppState extends State<LockhavenApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onExitRequested: () async {
+        // Nothing should stay open on the hub after the window is gone.
+        await widget.state
+            .endAll()
+            .timeout(const Duration(seconds: 3), onTimeout: () {});
+        return AppExitResponse.exit;
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    return MaterialApp(
+      title: "Lockhaven",
+      debugShowCheckedModeBanner: false,
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      home: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          if (state.starting) return const Scaffold();
+          // Open sessions stay on screen when the sign-in runs out.
+          if (state.login == null && state.links.isEmpty) {
+            return SignInScreen(state);
+          }
+          return HomeScreen(state);
+        },
+      ),
+    );
+  }
+}

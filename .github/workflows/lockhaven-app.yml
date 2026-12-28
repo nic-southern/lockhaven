@@ -1,0 +1,91 @@
+name: Lockhaven app
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/lockhaven-app/**
+      - scripts/package-lockhaven-app.sh
+      - .github/workflows/lockhaven-app.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockhaven-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: app/linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/lockhaven-app/core/go.mod
+          cache-dependency-path: apps/lockhaven-app/core/go.sum
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Desktop packages and VNC servers for the tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev tigervnc-standalone-server \
+            tigervnc-tools x11vnc xvfb xterm xdotool x11-apps imagemagick
+
+      - name: Test the connection core
+        working-directory: apps/lockhaven-app/core
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
+      - name: Test the app
+        working-directory: apps/lockhaven-app
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Build and package
+        run: |
+          (cd apps/lockhaven-app && flutter build linux --release)
+          bash scripts/package-lockhaven-app.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lockhaven-app-linux
+          path: dist/app/lockhaven-app-*
+          if-no-files-found: error
+
+  # No installers for these yet, but the core has to keep compiling.
+  core:
+    name: app/core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/lockhaven-app/core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/lockhaven-app/core/go.mod
+          cache-dependency-path: apps/lockhaven-app/core/go.sum
+
+      - run: go build -buildmode=c-shared -o "$RUNNER_TEMP/core.lib" .
+
+      - run: go test ./...

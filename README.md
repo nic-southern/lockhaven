@@ -136,6 +136,7 @@ Console / Field ──► Hub (web + API) ──► Postgres / Redis
 | `apps/web`             | Console, auth, enrollment, tRPC, health                    |
 | `apps/lockhaven-agent` | Linux/Windows endpoint agent                               |
 | `apps/agent`           | TypeScript protocol reference (macOS path)                 |
+| `apps/lockhaven-app`   | Client app prototype: SSH and VNC in timed sessions        |
 | `apps/lockhaven-field` | Field desktop app                                          |
 | `apps/worker`          | WireGuard reconciliation and health jobs                   |
 | `packages/*`           | Shared schemas, db, auth, vpn, remote-access, api-contract |
