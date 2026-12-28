@@ -15,6 +15,8 @@ import { resolve } from "node:path"
 import { config } from "dotenv"
 import pg from "pg"
 
+import { scriptPoolConfig } from "./pool-config.mjs"
+
 config({ path: resolve(process.cwd(), "../../.env") })
 
 const APPEND_ONLY_TABLES = [
@@ -45,7 +47,7 @@ if (!/^[a-z_][a-z0-9_]*$/.test(roleName)) {
   process.exit(1)
 }
 
-const client = new pg.Client({ connectionString: databaseUrl })
+const client = new pg.Client(await scriptPoolConfig())
 await client.connect()
 
 const ident = (value) => `"${value.replace(/"/g, '""')}"`

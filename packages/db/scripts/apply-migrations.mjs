@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url"
 import { config } from "dotenv"
 import pg from "pg"
 
+import { scriptPoolConfig } from "./pool-config.mjs"
+
 const packageDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 config({ path: resolve(packageDir, "../../.env") })
@@ -18,9 +20,7 @@ if (!process.env.DATABASE_URL) {
 const journalPath = resolve(packageDir, "drizzle/meta/_journal.json")
 const migrationsDir = resolve(packageDir, "drizzle")
 const journal = JSON.parse(await readFile(journalPath, "utf8"))
-const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-})
+const pool = new pg.Pool(await scriptPoolConfig())
 
 function checksum(value) {
   return createHash("sha256").update(value).digest("hex")

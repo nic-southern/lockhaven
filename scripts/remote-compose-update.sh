@@ -58,6 +58,11 @@ if [ -f infra/systemd/install-backup.sh ]; then
   bash infra/systemd/install-backup.sh
 fi
 
+if [ -f infra/systemd/install-tunnel-guard.sh ] && [ -f scripts/tunnel-guard.sh ]; then
+  echo "Installing tunnel guard timer..."
+  bash infra/systemd/install-tunnel-guard.sh
+fi
+
 echo "Pulling images..."
 compose pull
 

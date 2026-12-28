@@ -12,6 +12,10 @@
 #   DATABASE_URL             owner connection, with ?sslmode=require
 #   WEB_DATABASE_URL         restricted Console role, with ?sslmode=require
 #   GUACAMOLE_DB_PASSWORD    password of the guacamole role on RDS
+#   LOCKHAVEN_DB_SECRET_ARN  Secrets Manager secret with the owner password.
+#                            RDS rotates it, so worker and migrate read it for
+#                            each new connection; the password in DATABASE_URL
+#                            is only a fallback
 #
 # The RDS certificate bundle must be at /opt/lockhaven/rds-ca.pem;
 # infra/aws/render-env.sh downloads it.
@@ -47,6 +51,7 @@ services:
   worker:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the RDS owner connection}
+      DATABASE_PASSWORD_SECRET_ARN: ${LOCKHAVEN_DB_SECRET_ARN:-}
       NODE_EXTRA_CA_CERTS: /etc/lockhaven/rds-ca.pem
     volumes:
       - /opt/lockhaven/rds-ca.pem:/etc/lockhaven/rds-ca.pem:ro
@@ -57,6 +62,7 @@ services:
   migrate:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the RDS owner connection}
+      DATABASE_PASSWORD_SECRET_ARN: ${LOCKHAVEN_DB_SECRET_ARN:-}
       NODE_EXTRA_CA_CERTS: /etc/lockhaven/rds-ca.pem
     volumes:
       - /opt/lockhaven/rds-ca.pem:/etc/lockhaven/rds-ca.pem:ro

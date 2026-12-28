@@ -1102,9 +1102,16 @@ async function main() {
     await heartbeatStore.seed(schedule.name, schedule.everyMs)
   }
 
+  // Schedulers enqueue on time even while the previous run is unfinished. Slow
+  // notification targets once filled every slot that way and held up tunnel
+  // updates, so a job never runs beside itself; the next tick picks up the rest.
+  const running = new Set<string>()
+
   const worker = new Worker(
     "management-maintenance",
     async (job) => {
+      if (running.has(job.name)) return
+      running.add(job.name)
       const startedAt = Date.now()
       const everyMs = everyMsByName.get(job.name) ?? null
       try {
@@ -1173,6 +1180,7 @@ async function main() {
         })
         throw error
       } finally {
+        running.delete(job.name)
         // Health bookkeeping must never turn a finished job into a failure.
         try {
           await heartbeatStore.recordQueue(queue)
