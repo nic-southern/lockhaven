@@ -20,7 +20,8 @@ workflow runs on `main` it republishes `lockhaven-web` with new Field
 installers. Hub-only CI reuses the newest Field artifacts so downloads
 stay in the image. Production is **not** updated automatically.
 When you are ready, run the **Deploy** workflow (Actions → Deploy → Run
-workflow) and type `deploy` to confirm. That job SSHs to the host, syncs
+workflow) and type `deploy` to confirm. The run then waits until a reviewer of
+the `production` environment approves it. That job connects through SSM, syncs
 `deploy/production.compose.yml` plus the host helpers in `infra/systemd/`
 (`vpnctl` and `install-flow-logging.sh`), pulls the new images, runs
 migrations, and restarts the stack via
@@ -31,11 +32,15 @@ One-time setup (AWS hub from `infra/terraform-aws`):
 1. Add repository variables `AWS_DEPLOY_ROLE_ARN` and `AWS_HUB_INSTANCE_ID`
    from the Terraform outputs `deploy_role_arn` and `hub_instance_id`.
    `AWS_REGION` is optional and defaults to `us-east-1`.
-2. Create `/opt/lockhaven/aws.env` on the hub as described in
+2. Create the `production` environment (Settings → Environments). Add a
+   required reviewer, turn off the administrator bypass, and allow only the
+   `main` branch to deploy. The AWS role trusts any job in this environment,
+   so these rules decide who can deploy.
+3. Create `/opt/lockhaven/aws.env` on the hub as described in
    `infra/terraform-aws/README.md`.
-3. Remove the old repository secrets `DEPLOY_HOST`, `DEPLOY_SSH_PRIVATE_KEY`
+4. Remove the old repository secrets `DEPLOY_HOST`, `DEPLOY_SSH_PRIVATE_KEY`
    and `DEPLOY_SSH_USER`; the workflow no longer uses SSH.
-4. Remove repository variable `AUTO_DEPLOY` if it is still set (auto-deploy
+5. Remove repository variable `AUTO_DEPLOY` if it is still set (auto-deploy
    on `main` is no longer used).
 
 You can also update the host with

@@ -150,6 +150,12 @@ runs the update on the hub with SSM Run Command. The hub downloads the deploy
 files for the exact commit, renders `.env.deploy` from Parameter Store, then
 runs `scripts/remote-compose-update.sh`.
 
+The role trusts only jobs in the repository's `production` environment
+(`github_environment`). Create that environment with a required reviewer and
+`main` as its only deployment branch before applying (see
+`docs/deployment.md`). The workflow and the role must agree: apply this
+configuration right after a change to either one, or deploys are refused.
+
 Set two repository variables (Settings → Secrets and variables → Actions →
 Variables): `AWS_DEPLOY_ROLE_ARN` and `AWS_HUB_INSTANCE_ID`, from the Terraform
 outputs of the same names. `AWS_REGION` is optional.

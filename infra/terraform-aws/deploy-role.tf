@@ -33,11 +33,13 @@ data "aws_iam_policy_document" "deploy_assume" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Only workflow runs on main may deploy.
+    # Only jobs in this GitHub environment may deploy. The subject no longer
+    # names a branch, so the environment itself must allow only main and
+    # require a reviewer (docs/deployment.md).
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:ref:refs/heads/main"]
+      values   = ["repo:${var.github_repository}:environment:${var.github_environment}"]
     }
   }
 }
