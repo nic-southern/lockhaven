@@ -322,7 +322,17 @@ func TestFirstPictureIsNotLost(t *testing.T) {
 	l.Open(5900)
 	c := newClient(t)
 	c.must(request{Do: "tunnel.up", Config: l.ClientConfig})
-	time.Sleep(time.Second)
+	// A busy computer can take seconds to start the VNC server.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		conn, err := net.Dial("tcp", "127.0.0.1:5989")
+		if err == nil {
+			_ = conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the VNC server did not start: %v", err)
+		}
+	}
 	found := make(chan bool, 1024)
 	forward := c.event
 	c.event = func(kind int, id int64, data []byte) {
