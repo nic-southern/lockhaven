@@ -25,6 +25,9 @@ IFACE="${WIREGUARD_INTERFACE:-wg0}"
 ALERT_AFTER="${LOCKHAVEN_GUARD_ALERT_AFTER:-180}"
 ALERT_REPEAT="${LOCKHAVEN_GUARD_ALERT_REPEAT:-21600}"
 STALE_AFTER="${LOCKHAVEN_GUARD_STALE_AFTER:-300}"
+# Daily backups, plus half a day for one that is late or slow.
+BACKUP_MARKER="${LOCKHAVEN_BACKUP_MARKER:-/var/lib/lockhaven/last-backup}"
+BACKUP_MAX_AGE="${LOCKHAVEN_GUARD_BACKUP_MAX_AGE:-129600}"
 HANDSHAKE_WINDOW="${LOCKHAVEN_GUARD_HANDSHAKE_WINDOW:-600}"
 
 umask 077
@@ -141,6 +144,18 @@ if [ -z "$age" ] || [ "$age" -gt "$STALE_AFTER" ]; then
   if [ -n "$age" ]; then stale="${stale} for $((age / 60)) minutes"; fi
   stale="${stale} (check its database connection)"
   problem="${problem:+${problem}; }${stale}"
+fi
+
+if systemctl is-enabled --quiet lockhaven-backup.timer 2>/dev/null; then
+  # The clock starts when backups are first seen turned on.
+  if [ ! -e "$BACKUP_MARKER" ]; then
+    mkdir -p "$(dirname "$BACKUP_MARKER")"
+    touch "$BACKUP_MARKER"
+  fi
+  backup_age=$((now - $(stat -c %Y "$BACKUP_MARKER")))
+  if [ "$backup_age" -gt "$BACKUP_MAX_AGE" ]; then
+    problem="${problem:+${problem}; }no backup has finished for $((backup_age / 3600)) hours"
+  fi
 fi
 
 since_file="${STATE_DIR}/problem-since"

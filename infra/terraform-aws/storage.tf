@@ -47,6 +47,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
       noncurrent_days = 30
     }
   }
+
+  # The hub keeps 14 days of its own; these are the off-host copies.
+  rule {
+    id     = "expire-backups"
+    status = "Enabled"
+
+    filter {
+      prefix = "backups/"
+    }
+
+    expiration {
+      days = 90
+    }
+  }
 }
 
 # One customer-managed key for hub secrets: SecureString parameters, the data
