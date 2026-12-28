@@ -16,8 +16,9 @@ stays the app for site visits.
 
 ## Use
 
-Sign in with the Console address. The browser opens, and your usual sign-in
-works there. Your account needs permission to create VPN profiles; the app
+The app asks which workspace to connect to. That is the address of your
+Console, such as `console.example.com`. The browser opens, and your usual
+sign-in works there. Workspaces you used before are offered next time. Your account needs permission to create VPN profiles; the app
 shows up in the Console as "Lockhaven app on" and the computer's name.
 
 Run `./install.sh` from the unpacked folder once to add the app to your menu.
@@ -30,12 +31,29 @@ such as in the Console. Closing the app leaves those open.
 
 For SSH the app tries a certificate made for that session where the device
 accepts them, then the keys in your SSH agent, then asks for a password. The
-bar above the terminal shows which one was used.
+bar above the terminal shows which one was used. A device may not have every
+account that certificates work for. If it refuses the one you chose, the app
+tries the others from that list and remembers the one that worked. It never
+swaps an account that isn't on the list.
 
 For VNC the app uses the password saved for the device in the Console, and asks
 for one when none is saved or it doesn't work. The Console gives it only to the
 person whose VNC session is running, and records that in the audit log. The app
 keeps it in memory and never writes it down.
+
+## On an Android phone
+
+The app needs Android 8 or newer and no Google services. While a connection is
+open, a notification keeps it alive in the background. Swiping the app away
+ends your sessions.
+
+- In a terminal, the row above the keyboard has Esc, Tab, Ctrl, Alt, the arrow
+  keys, copy and paste. Ctrl and Alt apply to the next key.
+- On a device's screen, a tap clicks and holding a finger down right-clicks.
+  Hold and then move to drag. Two fingers zoom.
+- There are no SSH agents on a phone, so SSH needs a device with certificate
+  logins or a password.
+- The sign-in is encrypted with a key from the phone's own key store.
 
 ## Build
 
@@ -47,7 +65,27 @@ flutter build linux --release
 ./build/linux/x64/release/bundle/lockhaven
 ```
 
-Linux is the only packaged platform for now. The connection core also compiles
+For Android you also need the Android SDK with its NDK:
+
+```bash
+flutter build apk --release --target-platform android-arm64
+```
+
+The file is `build/app/outputs/flutter-apk/app-release.apk`. A phone only
+updates an app when the new file is signed with the same key. Put your key's
+details in `android/key.properties`, which git ignores:
+
+```properties
+storeFile=/path/to/key.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Without that file the build uses your computer's debug key, which is fine for
+trying it out.
+
+Linux and Android are the only packaged platforms for now. The connection core also compiles
 for Windows and macOS, and CI keeps it that way.
 
 ## How it fits together

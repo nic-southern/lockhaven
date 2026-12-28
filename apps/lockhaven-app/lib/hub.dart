@@ -326,12 +326,19 @@ class Hub {
   Future<void> end(String groupId) =>
       _write("accessSessions.end", {"groupId": groupId});
 
-  Future<List<String>> certificates(String groupId, String publicKey) async {
+  /// Certificates for a session, and the accounts they can sign in as.
+  Future<({List<String> certificates, List<String> users})> certificates(
+    String groupId,
+    String publicKey,
+  ) async {
     final data = await _write("accessSessions.sshCertificate", {
       "groupId": groupId,
       "publicKey": publicKey,
     });
-    return (data["certificates"] as List<dynamic>).cast<String>();
+    return (
+      certificates: (data["certificates"] as List<dynamic>).cast<String>(),
+      users: (data["loginUsers"] as List<dynamic>? ?? const []).cast<String>(),
+    );
   }
 
   /// The VNC password the Console has saved for a device in this session, or
@@ -368,6 +375,10 @@ String? hubAddress(String typed) {
   return uri.origin;
 }
 
+/// How a workspace is shown to the person: its address, without https.
+String workspaceName(String hub) =>
+    hub.startsWith("https://") ? hub.substring(8) : hub;
+
 /// A sign-in that finishes in the person's browser, where their passkey works.
 class BrowserSignIn {
   BrowserSignIn(this.hub);
@@ -391,7 +402,13 @@ class BrowserSignIn {
           "state": state,
         },
       );
-      if (!await launchUrl(page, mode: LaunchMode.externalApplication)) {
+      if (!await launchUrl(
+        page,
+        // On a phone the browser opens on top of the app, not instead of it.
+        mode: Platform.isAndroid
+            ? LaunchMode.inAppBrowserView
+            : LaunchMode.externalApplication,
+      )) {
         throw HubException("Could not open your browser.");
       }
       final code = await _code.future.timeout(
@@ -403,6 +420,13 @@ class BrowserSignIn {
       await server.close(force: true);
     }
   }
+
+  static const _closeTab =
+      "<p>Go back to Lockhaven. You can close this tab.</p>";
+  static const _backToApp = "<meta name=viewport content='width=device-width'>"
+      "<p><a href='lockhaven://signed-in' style='display:inline-block;"
+      "padding:.9rem 1.4rem;border-radius:8px;background:#006a63;color:#fff;"
+      "text-decoration:none'>Back to Lockhaven</a></p>";
 
   void cancel() {
     if (!_code.isCompleted) {
@@ -426,8 +450,8 @@ class BrowserSignIn {
         ours
             ? "<!doctype html><title>Signed in</title>"
                 "<body style='font-family:sans-serif;padding:2rem'>"
-                "<h1>You're signed in</h1><p>Go back to Lockhaven. "
-                "You can close this tab.</p>"
+                "<h1>You're signed in</h1>"
+                "${Platform.isAndroid ? _backToApp : _closeTab}"
             : "Not found",
       );
     await request.response.close();

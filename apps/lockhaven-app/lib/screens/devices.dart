@@ -84,23 +84,26 @@ class _DevicesScreenState extends State<DevicesScreen> {
               TextField(
                 controller: _query,
                 focusNode: widget.search,
-                autofocus: true,
+                // On a phone it would open the keyboard every time.
+                autofocus: !touch,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: "Find a device, site or asset tag",
-                  suffixIcon: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Align(
-                      widthFactor: 1,
-                      child: Text(
-                        "Ctrl K",
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: colors.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
+                  suffixIcon: touch
+                      ? null
+                      : Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: Align(
+                            widthFactor: 1,
+                            child: Text(
+                              "Ctrl K",
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ),
+                        ),
                 ),
               ),
               Wrap(
@@ -186,9 +189,17 @@ class _DeviceRow extends StatelessWidget {
         .where((link) => link.access != null)
         .map((link) => link.left(state.now))
         .fold<Duration?>(null, (a, b) => a == null || b < a ? b : a);
+    final status = live.isNotEmpty
+        ? left == null
+            ? "Opening"
+            : "Open, ${clock(left)} left"
+        : device.online
+            ? "Online"
+            : ago(device.lastSeenAt, state.now);
+    final small = compact(context);
     return Container(
-      height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      height: small ? 68 : 56,
+      padding: EdgeInsets.symmetric(horizontal: small ? 16 : 20),
       decoration: BoxDecoration(
         color: live.isEmpty ? null : colors.secondaryContainer,
         border: Border(top: BorderSide(color: colors.outlineVariant)),
@@ -212,36 +223,36 @@ class _DeviceRow extends StatelessWidget {
               children: [
                 Text(device.name, overflow: TextOverflow.ellipsis),
                 Text(
-                  device.system,
-                  style: quiet,
+                  // The dot already says that a device is online.
+                  small && (live.isNotEmpty || !device.online)
+                      ? status
+                      : device.system,
+                  style: small && live.isNotEmpty
+                      ? quiet.copyWith(color: colors.primary)
+                      : quiet,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
-          Expanded(
-            flex: 2,
-            child: Text(
-              live.isNotEmpty
-                  ? left == null
-                      ? "Opening"
-                      : "Open, ${clock(left)} left"
-                  : device.online
-                      ? "Online"
-                      : ago(device.lastSeenAt, state.now),
-              style: live.isEmpty
-                  ? quiet
-                  : TextStyle(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-              overflow: TextOverflow.ellipsis,
+          if (!small)
+            Expanded(
+              flex: 2,
+              child: Text(
+                status,
+                style: live.isEmpty
+                    ? quiet
+                    : TextStyle(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
           if (live.isNotEmpty)
             FilledButton(
               onPressed: () => state.show(device.id),
-              child: const Text("Go to session"),
+              child: Text(small ? "Go" : "Go to session"),
             )
           else
             for (final service in Service.values)

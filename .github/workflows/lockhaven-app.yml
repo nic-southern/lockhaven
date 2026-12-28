@@ -64,6 +64,31 @@ jobs:
           path: dist/app/lockhaven-app-*
           if-no-files-found: error
 
+  android:
+    name: app/android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/lockhaven-app/core/go.mod
+          cache-dependency-path: apps/lockhaven-app/core/go.sum
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          cache: true
+
+      # Signed with a key made for this run, so it is only a check that the app
+      # builds. It can't update an installed one.
+      - name: Build the APK
+        working-directory: apps/lockhaven-app
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --target-platform android-arm64
+
   # No installers for these yet, but the core has to keep compiling.
   core:
     name: app/core (${{ matrix.os }})

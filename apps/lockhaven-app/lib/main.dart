@@ -1,8 +1,10 @@
+import "dart:io";
 import "dart:ui";
 
 import "package:flutter/services.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/core.dart";
+import "package:lockhaven_app/phone.dart";
 import "package:lockhaven_app/screens/home.dart";
 import "package:lockhaven_app/screens/sign_in.dart";
 import "package:lockhaven_app/theme.dart";
@@ -16,7 +18,9 @@ Future<void> main(List<String> arguments) async {
   final state = AppState(
     Core(directory.path),
     Settings.open(directory.path),
+    computer: Platform.isAndroid ? await Phone.name() : null,
   );
+  if (Platform.isAndroid) await Phone.attach(state);
   // Links that arrive while the app is already open.
   const MethodChannel("lockhaven/links").setMethodCallHandler((call) async {
     if (call.arguments case final String link) state.openUri(link);

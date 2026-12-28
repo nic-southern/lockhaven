@@ -45,14 +45,13 @@ class _OtherSession extends StatelessWidget {
     final known = {for (final device in state.devices) device.id: device};
     final usable = Service.values.asNameMap().containsKey(session.service);
     final covered = state.covers(session);
-    final single = session.devices.length == 1
-        ? known[session.devices.single.id]
-        : null;
+    final single =
+        session.devices.length == 1 ? known[session.devices.single.id] : null;
     final connect = covered ? "Connect here" : "Open here";
     return Dialog(
       child: Container(
         width: 480,
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(compact(context) ? 16 : 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,7 +84,7 @@ class _OtherSession extends StatelessWidget {
             if (usable && !covered) ...[
               const SizedBox(height: 16),
               Text(
-                "This session is not open for the app on this computer, so "
+                "This session is not open for the app on $here, so "
                 "opening it here starts a new one.",
                 style: quiet,
               ),
