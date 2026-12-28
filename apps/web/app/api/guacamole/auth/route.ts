@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { securitySetupComplete } from "@nms/api-contract"
+import { resolveAdminPrincipalByEmail } from "@nms/auth/server"
+import { gatewayIdentityForUser } from "@nms/remote-access"
+
 import { auth } from "@/auth"
 
-const TRUSTED_GUACAMOLE_USER = "guacadmin"
 const GUACAMOLE_LAUNCH_COOKIE = "guacamole_launch"
 
 function getAppBaseUrl() {
@@ -13,13 +16,28 @@ function getAppBaseUrl() {
   )
 }
 
+/**
+ * Tells the session gateway who is asking. The identity belongs to one Console
+ * user and can only open connections that user launched, so this never grants
+ * more than the launch itself did.
+ */
 async function handleAuth(request: NextRequest) {
   const session = await auth.api.getSession({
     headers: request.headers,
   })
 
-  if (!session?.user) {
+  const actor = session?.user?.email
+    ? await resolveAdminPrincipalByEmail(session.user.email)
+    : null
+
+  if (!actor) {
     return NextResponse.redirect(new URL("/sign-in", getAppBaseUrl()), {
+      status: 302,
+    })
+  }
+
+  if (!securitySetupComplete(actor)) {
+    return NextResponse.redirect(new URL("/setup-security", getAppBaseUrl()), {
       status: 302,
     })
   }
@@ -32,7 +50,7 @@ async function handleAuth(request: NextRequest) {
     status: 200,
     headers: {
       "Cache-Control": "no-store",
-      "X-Authenticated-User": TRUSTED_GUACAMOLE_USER,
+      "X-Authenticated-User": gatewayIdentityForUser(actor.id),
     },
   })
 }

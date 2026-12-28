@@ -81,6 +81,7 @@ test("provisions a VNC connection without a password when none is saved", async 
     query: async (text: string, values?: unknown[]) => {
       queries.push({ text, values })
 
+      if (text.includes("SELECT entity_id")) return { rows: [{ entity_id: 7 }] }
       if (text.includes("SELECT connection_id")) {
         return { rows: [] }
       }
@@ -143,6 +144,7 @@ test("provisions an SSH connection with username and private key", async () => {
     query: async (text: string, values?: unknown[]) => {
       queries.push({ text, values })
 
+      if (text.includes("SELECT entity_id")) return { rows: [{ entity_id: 7 }] }
       if (text.includes("SELECT connection_id")) {
         return { rows: [] }
       }
@@ -215,6 +217,7 @@ test("provisions an RDP connection through Guacamole", async () => {
     query: async (text: string, values?: unknown[]) => {
       queries.push({ text, values })
 
+      if (text.includes("SELECT entity_id")) return { rows: [{ entity_id: 7 }] }
       if (text.includes("SELECT connection_id")) {
         return { rows: [] }
       }
@@ -276,6 +279,7 @@ test("provisions an RDP connection through Guacamole", async () => {
 })
 
 test("closes an active Guacamole session through the admin API", async () => {
+  const statements: string[] = []
   const calls: Array<{
     url: string
     method: string
@@ -289,9 +293,13 @@ test("closes an active Guacamole session through the admin API", async () => {
       }
       return { rows: [] }
     },
-    connect: async () => {
-      throw new Error("connect should not be used")
-    },
+    connect: async () => ({
+      query: async (text: string) => {
+        statements.push(text)
+        return { rows: [] }
+      },
+      release: () => undefined,
+    }),
   } as unknown as Pool
 
   const fetchImpl: typeof fetch = async (input, init) => {
@@ -306,7 +314,7 @@ test("closes an active Guacamole session through the admin API", async () => {
 
     if (url.includes("/api/tokens") && method === "POST") {
       return new Response(
-        JSON.stringify({ authToken: "token-1", dataSource: "postgresql" }),
+        JSON.stringify({ authToken: "token-1", dataSource: "header" }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       )
     }
@@ -336,6 +344,14 @@ test("closes an active Guacamole session through the admin API", async () => {
 
   await provider.closeSession("nms-device-1-service-1-launch-1")
 
+  assert.ok(
+    statements.some((text) => text.includes("guacamole_connection_permission"))
+  )
+  assert.ok(
+    calls.some((call) =>
+      call.url.includes("/data/postgresql/activeConnections")
+    )
+  )
   assert.equal(
     calls.some(
       (call) =>
@@ -393,9 +409,9 @@ test("looks up session history by connection name", async () => {
 
   const provider = new GuacamoleRemoteAccessProvider( // pragma: allowlist secret
     {
-      baseUrl: "https://guac.example.com/[REDACTED]/",
+      baseUrl: "https://guac.example.com/guacamole/",
       databaseUrl:
-        "postgresql://[REDACTED]:replace_me@[REDACTED]-db:5432/[REDACTED]_db",
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
     },
     pool
   )
@@ -417,6 +433,7 @@ test("omits recording parameters when SESSION_RECORDING_ROOT is empty", async ()
   const client = {
     query: async (text: string) => {
       queries.push({ text })
+      if (text.includes("SELECT entity_id")) return { rows: [{ entity_id: 7 }] }
       if (text.includes("SELECT connection_id")) return { rows: [] }
       if (text.includes("RETURNING connection_id")) {
         return { rows: [{ connection_id: 45 }] }
@@ -428,9 +445,9 @@ test("omits recording parameters when SESSION_RECORDING_ROOT is empty", async ()
   const pool = { connect: async () => client } as unknown as Pool
   const provider = new GuacamoleRemoteAccessProvider( // pragma: allowlist secret
     {
-      baseUrl: "https://guac.example.com/[REDACTED]/",
+      baseUrl: "https://guac.example.com/guacamole/",
       databaseUrl:
-        "postgresql://[REDACTED]:replace_me@[REDACTED]-db:5432/[REDACTED]_db",
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
     },
     pool
   )
@@ -480,4 +497,109 @@ test("closeSession is a no-op when the gateway has no matching connection", asyn
 
   await provider.closeSession("missing-session")
   assert.equal(calls.length, 0)
+})
+
+test("a launch grants read access to the launching user only", async () => {
+  const queries: Array<{ text: string; values?: unknown[] }> = []
+  const client = {
+    query: async (text: string, values?: unknown[]) => {
+      queries.push({ text, values })
+      if (text.includes("SELECT entity_id")) {
+        return { rows: [{ entity_id: 7 }] }
+      }
+      if (text.includes("RETURNING connection_id")) {
+        return { rows: [{ connection_id: 50 }] }
+      }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const provider = new GuacamoleRemoteAccessProvider(
+    {
+      baseUrl: "https://guac.example.com/guacamole/",
+      databaseUrl:
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
+    },
+    { connect: async () => client } as unknown as Pool
+  )
+
+  await provider.createSession({
+    deviceId: "device-1",
+    serviceId: "service-1",
+    serviceType: "vnc",
+    adminUserId: "User-A",
+    connectionMethod: "guacamole",
+    hostname: "10.80.0.40",
+    port: 5900,
+    launchId: "launch-grant",
+  })
+
+  const identity = queries.find((entry) =>
+    entry.text.includes("INSERT INTO guacamole_entity")
+  )
+  assert.deepEqual(identity?.values, ["lockhaven-user-user-a"])
+  const grants = queries.filter((entry) =>
+    entry.text.includes("INTO guacamole_connection_permission")
+  )
+  assert.equal(grants.length, 1)
+  assert.deepEqual(grants[0].values, [7, 50])
+  assert.match(grants[0].text, /'READ'/)
+})
+
+test("retires a connection only after two stale passes", async () => {
+  const retired: unknown[] = []
+  const client = {
+    query: async (text: string, values?: unknown[]) => {
+      if (text.includes("DELETE FROM guacamole_connection_parameter")) {
+        retired.push(values?.[0])
+      }
+      return { rows: [] }
+    },
+    release: () => undefined,
+  }
+  const pool = {
+    connect: async () => client,
+    query: async () => ({
+      rows: [
+        { connection_id: 1, connection_name: "nms-open" },
+        { connection_id: 2, connection_name: "nms-ended" },
+      ],
+    }),
+  } as unknown as Pool
+  const provider = new GuacamoleRemoteAccessProvider(
+    {
+      baseUrl: "https://guac.example.com/guacamole/",
+      databaseUrl:
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
+    },
+    pool
+  )
+  const isOpen = (name: string) => name === "nms-open"
+
+  assert.deepEqual(await provider.retireStaleConnections(isOpen), [])
+  assert.deepEqual(retired, [])
+  assert.deepEqual(await provider.retireStaleConnections(isOpen), ["nms-ended"])
+  assert.deepEqual(retired, [2])
+})
+
+test("looks up session activity in the gateway tables", async () => {
+  let statement = ""
+  const pool = {
+    query: async (text: string) => {
+      statement = text
+      return { rows: [] }
+    },
+  } as unknown as Pool
+  const provider = new GuacamoleRemoteAccessProvider(
+    {
+      baseUrl: "https://guac.example.com/guacamole/",
+      databaseUrl:
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
+    },
+    pool
+  )
+
+  await provider.getSessionActivity(["nms-a"])
+  assert.match(statement, /FROM guacamole_connection c\s/)
+  assert.match(statement, /JOIN guacamole_connection_history h\s/)
 })

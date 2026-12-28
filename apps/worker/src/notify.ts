@@ -147,18 +147,22 @@ export async function processNotificationDeliveries(now = new Date()) {
       .where(inArray(notificationDeliveries.id, ids))
   })
 
-  for (const row of claimed) {
-    const snapshots = snapshotFromPayload(row.delivery.payload)
-    await settleDelivery(
-      row.delivery.id,
-      row.channel,
-      row.delivery.event,
-      snapshots.alert,
-      snapshots.accessRequest,
-      snapshots.playbookRun,
-      now
-    )
-  }
+  // Sent together so one unreachable destination costs a single timeout for
+  // the batch instead of one per delivery.
+  await Promise.all(
+    claimed.map((row) => {
+      const snapshots = snapshotFromPayload(row.delivery.payload)
+      return settleDelivery(
+        row.delivery.id,
+        row.channel,
+        row.delivery.event,
+        snapshots.alert,
+        snapshots.accessRequest,
+        snapshots.playbookRun,
+        now
+      )
+    })
+  )
 
   return claimed.length
 }
