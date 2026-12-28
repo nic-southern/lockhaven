@@ -113,6 +113,16 @@ data "aws_iam_policy_document" "hub" {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.data.arn}/*"]
   }
+
+  dynamic "statement" {
+    for_each = aws_kms_key.ssh_certificates
+
+    content {
+      sid       = "SignSshCertificates"
+      actions   = ["kms:GetPublicKey", "kms:Sign"]
+      resources = [statement.value.arn]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "hub" {

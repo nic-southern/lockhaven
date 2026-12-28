@@ -15,17 +15,19 @@ started from Claude.
 
 The session opens from your own computer's tunnel, so that computer has to be
 connected to the VPN. The app gets addresses and ports, never passwords or
-keys.
+private keys. If [SSH certificates](ssh-certificates.md) are on, it can also
+send your computer's public key and get a certificate for the session.
 
 ## What it can do
 
-| Tool             | Does                                                    |
-| ---------------- | ------------------------------------------------------- |
-| `find_devices`   | Searches the devices you can see                        |
-| `list_sessions`  | Lists open sessions and your own tunnels                |
-| `start_session`  | Opens SSH, VNC or RDP to a device, or SSH to several    |
-| `extend_session` | Keeps your own session open longer, up to its limit     |
-| `end_session`    | Closes a session and cuts off what is connected through |
+| Tool                  | Does                                                    |
+| --------------------- | ------------------------------------------------------- |
+| `find_devices`        | Searches the devices you can see                        |
+| `list_sessions`       | Lists open sessions and your own tunnels                |
+| `start_session`       | Opens SSH, VNC or RDP to a device, or SSH to several    |
+| `extend_session`      | Keeps your own session open longer, up to its limit     |
+| `end_session`         | Closes a session and cuts off what is connected through |
+| `get_ssh_certificate` | Makes an SSH certificate for your open session          |
 
 ## Limits
 

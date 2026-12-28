@@ -163,6 +163,8 @@ jobs:
           context: .
           file: apps/web/Dockerfile
           push: true
+          secrets: |
+            agent_release_key=${{ secrets.AGENT_RELEASE_KEY }}
           platforms: linux/amd64
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

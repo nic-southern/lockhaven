@@ -37,3 +37,8 @@ output "deploy_role_arn" {
   description = "Role for the GitHub Deploy workflow, when github_repository is set"
   value       = one(aws_iam_role.deploy[*].arn)
 }
+
+output "ssh_certificate_key_arn" {
+  description = "Value for SSH_CA_KMS_KEY_ID, when ssh_certificate_key is set"
+  value       = one(aws_kms_key.ssh_certificates[*].arn)
+}

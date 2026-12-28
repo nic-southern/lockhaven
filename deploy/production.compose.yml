@@ -204,6 +204,42 @@ services:
       redis:
         condition: service_healthy
 
+  # Signs SSH session certificates. Off unless the ssh-certificates profile is
+  # on; see docs/ssh-certificates.md.
+  ssh-signer:
+    image: ${WORKER_IMAGE}
+    profiles:
+      - ssh-certificates
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      DATABASE_URL: ${WEB_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/nms_vpn}
+      RUN_DB_MIGRATIONS_ON_START: "0"
+      NODE_ENV: production
+      TMPDIR: /tmp
+      SSH_SIGNER_TOKEN: ${SSH_SIGNER_TOKEN:-}
+      SSH_CA_KMS_KEY_ID: ${SSH_CA_KMS_KEY_ID:-}
+      SSH_CERT_LOGIN_USERS: ${SSH_CERT_LOGIN_USERS:-root}
+      SSH_RECOVERY_CA_PUBLIC_KEY: ${SSH_RECOVERY_CA_PUBLIC_KEY:-}
+      VPN_SERVER_IP: ${VPN_SERVER_IP:-10.80.0.1}
+    command:
+      - ./apps/worker/node_modules/.bin/tsx
+      - apps/worker/src/ssh-signer.ts
+    tmpfs:
+      - /tmp
+    networks:
+      default:
+      # Its own way out, so the host can tell the signer from other containers.
+      signer:
+        gw_priority: 1
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   migrate:
     image: ${WORKER_IMAGE}
     profiles:
@@ -241,3 +277,6 @@ networks:
   probe:
     driver_opts:
       com.docker.network.bridge.name: lh-probe
+  signer:
+    driver_opts:
+      com.docker.network.bridge.name: lh-signer

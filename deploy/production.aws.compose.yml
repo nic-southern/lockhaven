@@ -59,6 +59,14 @@ services:
       redis:
         condition: service_healthy
 
+  ssh-signer:
+    environment:
+      DATABASE_URL: ${WEB_DATABASE_URL:?Set WEB_DATABASE_URL to the RDS connection for the Console role}
+      NODE_EXTRA_CA_CERTS: /etc/lockhaven/rds-ca.pem
+    volumes:
+      - /opt/lockhaven/rds-ca.pem:/etc/lockhaven/rds-ca.pem:ro
+    depends_on: !override []
+
   migrate:
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to the RDS owner connection}
