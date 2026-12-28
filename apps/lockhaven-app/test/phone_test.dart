@@ -221,6 +221,24 @@ void main() {
     await tester.tap(find.text("Alt"));
     await tester.tap(find.bySemanticsLabel("Up"));
     expect(core.typed, ["\t", "\x03", "c", "\x1b\x1b[A"]);
+
+    // A keyboard that is ahead of the app still types each letter once.
+    core.typed.clear();
+    link.focus.requestFocus();
+    await tester.pump();
+    for (final text in ["  l", "  ls", "  ls x", "  ls", " ", ""]) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        ),
+      );
+    }
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    expect(
+      core.typed.join(),
+      "ls x${"\x7f" * 2}${"\x7f" * 3}\x7f\r",
+    );
     expect(find.byType(TerminalKeys), findsOneWidget);
     await finish(tester);
   });
@@ -243,13 +261,15 @@ void main() {
     await tester.tap(find.text("VNC"));
     await tester.pump();
     final screen = find.byType(RawImage);
-    final corner = tester.getTopLeft(screen);
+    var corner = tester.getTopLeft(screen);
     // Nothing happens on the device until the person takes control.
     await tester.tapAt(corner + const Offset(50, 60));
     expect(core.pointer, isEmpty);
     await tester.tap(find.text("Take control"));
     await tester.pump();
     await picture(tester, "screen");
+    // The buttons that just appeared can move the picture.
+    corner = tester.getTopLeft(screen);
 
     // The picture is half its real size here.
     await tester.tapAt(corner + const Offset(50, 60));
@@ -287,25 +307,23 @@ void main() {
 
     await tester.tap(find.byTooltip("Keyboard"));
     await tester.pump();
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: "  a",
-        selection: TextSelection.collapsed(offset: 3),
-      ),
-    );
-    await tester.pump();
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: " ",
-        selection: TextSelection.collapsed(offset: 1),
-      ),
-    );
+    // The keyboard is ahead of the app here, so the app may not clear the
+    // field in between.
+    for (final text in ["  a", "  ab", "  a", "  ", " "]) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        ),
+      );
+    }
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
     expect(core.keys, [
-      (0x61, true), (0x61, false), //
-      (0xff08, true), (0xff08, false),
-      (0xff0d, true), (0xff0d, false),
+      for (final key in [0x61, 0x62, 0xff08, 0xff08, 0xff08, 0xff0d]) ...[
+        (key, true),
+        (key, false),
+      ],
     ]);
     expect(find.byTooltip("Hide keyboard"), findsOneWidget);
     await finish(tester);

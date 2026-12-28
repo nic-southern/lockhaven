@@ -25,7 +25,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.lockhaven.app"
+        applicationId = "com.keyonloan.app"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

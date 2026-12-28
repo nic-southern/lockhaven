@@ -3,6 +3,7 @@ import "dart:ui" show ParagraphBuilder, ParagraphConstraints;
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/screens/open_dialog.dart";
+import "package:lockhaven_app/screens/phone_typing.dart";
 import "package:lockhaven_app/screens/screen_view.dart";
 import "package:lockhaven_app/screens/terminal_keys.dart";
 import "package:lockhaven_app/session.dart";
@@ -388,22 +389,7 @@ class _LinkBody extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: _WholeRows(
-                  child: TerminalView(
-                    link.terminal,
-                    controller: link.selection,
-                    focusNode: link.focus,
-                    theme: _terminalColors,
-                    textStyle: _terminalText,
-                    padding: EdgeInsets.all(_terminalPadding),
-                    // Phone keyboards only report a deletion of text.
-                    deleteDetection: touch,
-                    keyboardType: TextInputType.visiblePassword,
-                    readOnly: link.phase != Phase.open,
-                  ),
-                ),
-              ),
+              Expanded(child: _WholeRows(child: _Terminal(link))),
               if (touch && link.phase == Phase.open) TerminalKeys(link),
             ],
           )
@@ -634,6 +620,79 @@ class _PasswordFormState extends State<_PasswordForm> {
             FilledButton(onPressed: _submit, child: const Text("Connect")),
           ],
         ),
+      ],
+    );
+  }
+}
+
+class _Terminal extends StatefulWidget {
+  const _Terminal(this.link);
+
+  final ShellLink link;
+
+  @override
+  State<_Terminal> createState() => _TerminalState();
+}
+
+class _TerminalState extends State<_Terminal> {
+  /// On a phone this field takes the keyboard as soon as the terminal gets it.
+  /// The terminal's own field sends some letters twice when typing fast.
+  late final _typing = FocusNode(
+    // Keys of a real keyboard still go to the terminal.
+    onKeyEvent: (_, event) =>
+        _focus.onKeyEvent?.call(_focus, event) ?? KeyEventResult.ignored,
+  );
+
+  FocusNode get _focus => widget.link.focus;
+
+  @override
+  void initState() {
+    super.initState();
+    if (touch) _focus.addListener(_passOn);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_passOn);
+    _typing.dispose();
+    super.dispose();
+  }
+
+  void _passOn() {
+    if (_focus.hasPrimaryFocus) _typing.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final link = widget.link;
+    final open = link.phase == Phase.open;
+    final view = TerminalView(
+      link.terminal,
+      controller: link.selection,
+      focusNode: _focus,
+      theme: _terminalColors,
+      textStyle: _terminalText,
+      padding: EdgeInsets.all(_terminalPadding),
+      hardwareKeyboardOnly: touch,
+      alwaysShowCursor: touch,
+      readOnly: !open,
+    );
+    if (!touch) return view;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        view,
+        if (open)
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: PhoneTyping(
+              focus: _typing,
+              onText: link.terminal.textInput,
+              onBackspace: () => link.terminal.keyInput(TerminalKey.backspace),
+              onEnter: () => link.terminal.keyInput(TerminalKey.enter),
+            ),
+          ),
       ],
     );
   }

@@ -3,6 +3,7 @@ import "dart:ui" as ui;
 import "package:flutter/gestures.dart";
 import "package:flutter/services.dart";
 import "package:lockhaven_app/keys.dart";
+import "package:lockhaven_app/screens/phone_typing.dart";
 import "package:lockhaven_app/session.dart";
 import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
@@ -20,7 +21,6 @@ class ScreenView extends StatefulWidget {
 class _ScreenViewState extends State<ScreenView> {
   final _down = <PhysicalKeyboardKey, int>{};
   final _zoom = TransformationController();
-  final _typed = TextEditingController();
   final _typing = FocusNode();
   bool _fit = true;
   bool _dragging = false;
@@ -36,7 +36,6 @@ class _ScreenViewState extends State<ScreenView> {
     super.initState();
     link.onCopied = (text) => Clipboard.setData(ClipboardData(text: text));
     _focus.addListener(_onFocus);
-    _typed.value = _nothing;
   }
 
   @override
@@ -44,7 +43,6 @@ class _ScreenViewState extends State<ScreenView> {
     link.onCopied = null;
     _focus.removeListener(_onFocus);
     _zoom.dispose();
-    _typed.dispose();
     _typing.dispose();
     super.dispose();
   }
@@ -95,19 +93,10 @@ class _ScreenViewState extends State<ScreenView> {
     if (!touch) _focus.requestFocus();
   }
 
-  /// A phone's keyboard edits text instead of sending keys. The field always
-  /// holds two spaces, so that deleting shows as well.
-  static const _nothing = TextEditingValue(
-    text: "  ",
-    selection: TextSelection.collapsed(offset: 2),
-  );
-
-  void _onTyped(String text) {
-    _typed.value = _nothing;
+  void _type(String text) {
     if (!_active) return;
-    if (text.length < _nothing.text.length) return _press([0xff08]);
-    for (final rune in text.substring(_nothing.text.length).runes) {
-      _press([keysymFor(rune)]);
+    for (final rune in text.runes) {
+      if (rune != 0x0d) _press([keysymFor(rune)]);
     }
   }
 
@@ -131,9 +120,7 @@ class _ScreenViewState extends State<ScreenView> {
 
   Future<void> _typeClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
-    for (final rune in (data?.text ?? "").runes) {
-      if (rune != 0x0d) _press([keysymFor(rune)]);
-    }
+    _type(data?.text ?? "");
   }
 
   void _onPointer(PointerEvent event, double scale) {
@@ -258,27 +245,17 @@ class _ScreenViewState extends State<ScreenView> {
         ),
       );
 
-  /// Opens the phone's keyboard. The field it types into isn't visible.
+  /// Opens the phone's keyboard.
   Widget _keyboard() => Stack(
         children: [
           Positioned(
             left: 0,
             bottom: 0,
-            width: 1,
-            height: 1,
-            child: Opacity(
-              opacity: 0,
-              child: TextField(
-                controller: _typed,
-                focusNode: _typing,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableInteractiveSelection: false,
-                keyboardType: TextInputType.visiblePassword,
-                textInputAction: TextInputAction.done,
-                onChanged: _onTyped,
-                onEditingComplete: () => _press([0xff0d]),
-              ),
+            child: PhoneTyping(
+              focus: _typing,
+              onText: _type,
+              onBackspace: () => _active ? _press([0xff08]) : null,
+              onEnter: () => _active ? _press([0xff0d]) : null,
             ),
           ),
           ListenableBuilder(
