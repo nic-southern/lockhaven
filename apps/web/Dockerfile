@@ -1,4 +1,4 @@
-FROM golang:1.22-alpine AS agent
+FROM golang:1.27-alpine AS agent
 WORKDIR /src
 COPY apps/lockhaven-agent ./
 # With the agent_release_key build secret, agents embed the matching public key

@@ -95,6 +95,8 @@ func Attach(opts BindOptions) (*config.State, string, error) {
 		DeviceID:           opts.DeviceID,
 		WireGuardPublicKey: wgkeys.PublicKeyFromInterface(opts.TunnelName),
 	}
+	// apiErr is a struct, never nil.
+	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 	bound, apiErr, err := client.Attach(req)
 	if err != nil {
 		if apiErr.Code != "" {
@@ -120,6 +122,8 @@ func Enroll(opts BindOptions) (*config.State, string, error) {
 		return nil, "", err
 	}
 	client := hub.New(opts.BaseURL)
+	// apiErr is a struct, never nil.
+	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 	bound, apiErr, err := client.Enroll(hub.EnrollRequest{
 		Token:              opts.Token,
 		Hostname:           host.Hostname,

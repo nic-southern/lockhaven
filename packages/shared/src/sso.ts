@@ -109,6 +109,8 @@ export function claimValues(
     if (!current || typeof current !== "object" || Array.isArray(current)) {
       return []
     }
+    // Only reads the claims, so it cannot change a prototype.
+    // nosemgrep: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop
     current = (current as Record<string, unknown>)[segment]
   }
   return asStringList(current)

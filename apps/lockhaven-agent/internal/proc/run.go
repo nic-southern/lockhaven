@@ -19,6 +19,8 @@ func Run(ctx context.Context, file string, args ...string) Result {
 		ctx, cancel = context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 	}
+	// Callers pass fixed programs, and arguments do not go through a shell.
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	cmd := exec.CommandContext(ctx, file, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
