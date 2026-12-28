@@ -5,6 +5,8 @@ Wants=docker.service
 
 [Service]
 Type=oneshot
+# The AWS CLI snap needs a home directory.
+Environment=HOME=/root
 EnvironmentFile=-/opt/lockhaven/backup.env
 WorkingDirectory=/opt/lockhaven
 ExecStart=/opt/lockhaven/scripts/backup.sh

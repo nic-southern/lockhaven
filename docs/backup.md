@@ -54,6 +54,15 @@ Archives land in `/var/backups/lockhaven/lockhaven-YYYYMMDDThhmmssZ.tar.enc`
 archives. When `RCLONE_REMOTE` is set, the new archive is copied with
 `rclone copy` and no extra logging of credentials.
 
+On AWS, set `BACKUP_S3_URI=s3://<data bucket>/backups` in `backup.env`. When
+the environment file has `LOCKHAVEN_DB_SECRET_ARN`, both scripts read the
+current database password from that secret instead of the stored copy. Keep a
+second copy of the passphrase outside the host: without it the archives cannot
+be opened.
+
+A backup that fails at any step counts as missing. Once the timer is on,
+`scripts/tunnel-guard.sh` alerts when none has finished for 36 hours.
+
 ### Environment
 
 | Variable                | Purpose                                                              |
@@ -64,6 +73,7 @@ archives. When `RCLONE_REMOTE` is set, the new archive is copied with
 | `LOCKHAVEN_WG_DIR`      | Tunnel key directory (default `/etc/wireguard`).                     |
 | `LOCKHAVEN_BACKUP_DIR`  | Archive directory (default `/var/backups/lockhaven`).                |
 | `LOCKHAVEN_BACKUP_KEEP` | Local archives to retain (default `14`).                             |
+| `BACKUP_S3_URI`         | Optional S3 destination, copied with the host's own role.            |
 | `RCLONE_REMOTE`         | Optional rclone destination.                                         |
 | `DRY_RUN=1`             | Check tools and paths without writing an archive.                    |
 

@@ -44,6 +44,8 @@ BACKUP_PASSPHRASE=
 # Optional off-host copy. Configure rclone separately; do not put tokens here
 # if they already live in rclone's config.
 # RCLONE_REMOTE=remote:bucket/lockhaven
+# Or on AWS, with the hub's own role:
+# BACKUP_S3_URI=s3://bucket/backups
 EOF
   chmod 600 "${ROOT_DIR}/backup.env"
   echo "Created ${ROOT_DIR}/backup.env — set BACKUP_PASSPHRASE before enabling the timer."

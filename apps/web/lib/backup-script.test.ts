@@ -6,6 +6,7 @@ import {
   mkdir,
   readFile,
   realpath,
+  rm,
   stat,
   writeFile,
 } from "node:fs/promises"
@@ -128,6 +129,7 @@ printf 'fixture-dump' > "$file"
     LOCKHAVEN_ENV_FILE: join(root, ".env.deploy"),
     LOCKHAVEN_BACKUP_DIR: join(root, "backups"),
     LOCKHAVEN_WG_DIR: join(root, "wg"),
+    LOCKHAVEN_BACKUP_MARKER: join(root, "last-backup"),
     BACKUP_PASSPHRASE: passphrase,
   })
   assert.equal(backup.code, 0, backup.stderr)
@@ -325,4 +327,71 @@ test("install-backup keeps existing backup.env and enables the timer when a pass
   const ctl = await readFile(systemctlLog, "utf8")
   assert.match(ctl, /enable --now lockhaven-backup.timer/)
   assert.match(result.stdout, /Backup timer installed and enabled/)
+})
+
+test("backup uses the current managed password and copies to S3", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lockhaven-backup-aws-"))
+  const bin = join(root, "bin")
+  await mkdir(bin)
+  await mkdir(join(root, "wg"))
+  await writeFile(
+    join(bin, "pg_dump"),
+    `#!/usr/bin/env bash
+echo "\${@: -1}" >> ${root}/urls
+for arg; do case "$arg" in --file=*) echo dump > "\${arg#--file=}" ;; esac; done
+`,
+    { mode: 0o755 }
+  )
+  await writeFile(
+    join(bin, "aws"),
+    `#!/usr/bin/env bash
+case "$1" in
+secretsmanager) echo '{"username":"postgres","password":"new$(x)&|#pw"}' ;;
+s3) [ ! -f ${root}/s3-down ] && echo "$4" >> ${root}/uploads ;;
+esac
+`,
+    { mode: 0o755 }
+  )
+  // The unquoted password would run a command if this file were sourced.
+  await writeFile(
+    join(root, ".env.deploy"),
+    [
+      `POSTGRES_PASSWORD=old$(touch ${root}/ran)&x`,
+      "DATABASE_URL=postgresql://postgres:old%24@db.example.com:5432/nms_vpn?sslmode=require",
+      "GUACAMOLE_DATABASE_URL=postgresql://guacamole:fixed@db.example.com:5432/guacamole_db",
+      "LOCKHAVEN_DB_SECRET_ARN=arn:aws:secretsmanager:us-east-1:000000000000:secret:x",
+      "",
+    ].join("\n")
+  )
+  const marker = join(root, "state/last-backup")
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
+    LOCKHAVEN_ROOT: root,
+    LOCKHAVEN_BACKUP_DIR: join(root, "backups"),
+    LOCKHAVEN_WG_DIR: join(root, "wg"),
+    LOCKHAVEN_BACKUP_MARKER: marker,
+    BACKUP_PASSPHRASE: randomBytes(16).toString("hex"),
+    BACKUP_S3_URI: "s3://example/backups",
+  }
+
+  await writeFile(join(root, "s3-down"), "")
+  assert.notEqual((await run("bash", [backupScript], env)).code, 0)
+  await assert.rejects(stat(marker))
+
+  await rm(join(root, "s3-down"))
+  const result = await run("bash", [backupScript], env)
+  assert.equal(result.code, 0, result.stderr)
+  await stat(marker)
+  await assert.rejects(stat(join(root, "ran")))
+  const urls = (await readFile(join(root, "urls"), "utf8")).split("\n")
+  assert.equal(
+    urls[2],
+    "postgresql://postgres:new%24%28x%29%26%7C%23pw@db.example.com:5432/nms_vpn?sslmode=require"
+  )
+  assert.match(urls[3] ?? "", /guacamole:fixed@/)
+  assert.equal(
+    await readFile(join(root, "uploads"), "utf8"),
+    "s3://example/backups/\n"
+  )
 })

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -63,6 +64,8 @@ cat > ${root}/curl-config
 jq -r .content ${root}/run/alert.json >> ${root}/sent`
   )
 
+  stub("systemctl", `[ -f ${root}/backups-on ]`)
+
   writeFileSync(
     path(".env.deploy"),
     "LOCKHAVEN_ALERT_WEBHOOK_URL=https://hooks.example.com/x\n"
@@ -112,6 +115,7 @@ jq -r .content ${root}/run/alert.json >> ${root}/sent`
           LOCKHAVEN_GUARD_STATE_DIR: path("state"),
           LOCKHAVEN_GUARD_RUN_DIR: path("run"),
           LOCKHAVEN_SYS_NET: path("net"),
+          LOCKHAVEN_BACKUP_MARKER: path("last-backup"),
           LOCKHAVEN_GUARD_ALERT_AFTER: "0",
           ...env,
         },
@@ -229,4 +233,19 @@ test("a missing tunnel interface is reported", () => {
   writeFileSync(h.path("iface-down"), "")
   h.run()
   assert.match(h.sent()[0]!, /interface is down/)
+})
+
+test("a backup that stops running is reported, unless backups are off", () => {
+  const h = hub()
+  h.boot(3)
+  h.workerApplies()
+  writeFileSync(h.path("last-backup"), "")
+  const old = Date.now() / 1000 - 40 * 3600
+  utimesSync(h.path("last-backup"), old, old)
+  h.run()
+  assert.deepEqual(h.sent(), [])
+
+  writeFileSync(h.path("backups-on"), "")
+  h.run()
+  assert.match(h.sent()[0]!, /no backup has finished for 40 hours/)
 })

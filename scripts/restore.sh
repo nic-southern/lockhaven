@@ -12,6 +12,8 @@ DRY_RUN="${DRY_RUN:-0}"
 OPENSSL_ITER="${LOCKHAVEN_BACKUP_PBKDF2_ITER:-200000}"
 ARCHIVE="${1:-}"
 
+export PATH="${PATH}:/snap/bin"
+
 log() {
   printf '%s\n' "$*"
 }
@@ -23,6 +25,31 @@ die() {
 
 require_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "Missing required command: $1"
+}
+
+# Reads one value without running the file as shell code: generated passwords
+# can hold characters the shell would act on.
+env_value() {
+  sed -n "s/^$1=//p" "$2" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+
+# Prints a database URL with the current password when a managed secret holds
+# it. The copy in the environment file goes stale when the password rotates.
+current_database_url() {
+  local url="$1" secret_arn="$2" password
+  if [ -z "$secret_arn" ]; then
+    printf '%s' "$url"
+    return
+  fi
+  password="$(
+    aws secretsmanager get-secret-value \
+      --region "$(cut -d: -f4 <<<"$secret_arn")" \
+      --secret-id "$secret_arn" \
+      --query SecretString \
+      --output text | jq -r '.password | @uri'
+  )" || return 1
+  [ -n "$password" ] || return 1
+  sed -E "s|^([a-z]+://[^:@/]+):[^@/]*@|\1:${password}@|" <<<"$url"
 }
 
 if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
@@ -72,19 +99,19 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 
+source_env="$ENV_FILE"
 if [ -f "$work/hub.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  . "$work/hub.env"
-  set +a
-elif [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$ENV_FILE"
-  set +a
+  source_env="$work/hub.env"
 fi
+[ -f "$source_env" ] || die "No environment file to read DATABASE_URL from"
 
-: "${DATABASE_URL:?DATABASE_URL is missing; cannot restore the control plane}"
+DATABASE_URL="$(env_value DATABASE_URL "$source_env")"
+GUACAMOLE_DATABASE_URL="$(env_value GUACAMOLE_DATABASE_URL "$source_env")"
+DB_SECRET_ARN="$(env_value LOCKHAVEN_DB_SECRET_ARN "$source_env")"
+
+[ -n "$DATABASE_URL" ] || die "DATABASE_URL is missing; cannot restore the control plane"
+DATABASE_URL="$(current_database_url "$DATABASE_URL" "$DB_SECRET_ARN")" \
+  || die "Could not read the current database password"
 
 restore_db() {
   local url="$1"

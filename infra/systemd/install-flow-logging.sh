@@ -31,6 +31,15 @@ fi
 
 install -d -m 0755 "$FLOW_DIR"
 
+# ulogd2 opens its files as root, then runs as its own user. The package's
+# weekly log rotation makes it reopen them as that user, and it exits if
+# it cannot, so they must belong to it. copytruncate keeps the owner.
+for file in "$FLOW_FILE" /var/log/ulogd.log; do
+  touch "$file"
+  chown ulog "$file"
+  chmod 0644 "$file"
+done
+
 tmp_conf="$(mktemp)"
 cat >"$tmp_conf" <<EOF
 # Managed by Lockhaven (infra/systemd/install-flow-logging.sh).
