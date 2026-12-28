@@ -286,7 +286,7 @@ func devices() []object {
 		row("00000000-0000-4000-8000-000000000001", "Cabinet 03", "North Hall", "Debian 13", "online", object{"sshCertificatesEnabled": true}),
 		row("00000000-0000-4000-8000-000000000002", "Cabinet 04", "North Hall", "Debian 13", "online", nil),
 		row("00000000-0000-4000-8000-000000000003", "Cabinet 05", "North Hall", "Debian 13", "offline", nil),
-		row("00000000-0000-4000-8000-000000000004", "Demo Cabinet", "Warehouse", "Debian 13", "online", object{"assetTag": "LH-0042"}),
+		row("00000000-0000-4000-8000-000000000004", "Warehouse Demo Cabinet 2", "Warehouse", "Debian 13", "online", object{"assetTag": "LH-0042"}),
 		row("00000000-0000-4000-8000-000000000005", "Bench PC", "Warehouse", "Debian 13", "online", object{"infrastructure": true}),
 	}
 }

@@ -258,6 +258,9 @@ func TestLoginFailuresAndHostKeys(t *testing.T) {
 	l := startLab(t)
 	first, second := serveSSH(t, ca.PublicKey(), newSigner(t)), serveSSH(t, ca.PublicKey(), newSigner(t))
 	c := newClient(t)
+	// Not the agents of whoever runs this test.
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", "")
 	t.Setenv("SSH_AUTH_SOCK", "")
 	open := request{
 		Do: "shell.open", Session: 1, DeviceID: "a", Address: lab.DeviceAddress, Port: 22,
@@ -273,6 +276,10 @@ func TestLoginFailuresAndHostKeys(t *testing.T) {
 	l.Open(22)
 	if out := c.ask(open); out.Code != "login" {
 		t.Fatalf("wrong password: %+v", out)
+	}
+	open.Password = ""
+	if out := c.ask(open); out.Code != "no_keys" {
+		t.Fatalf("nothing to sign in with: %+v", out)
 	}
 	open.Password = "opensesame"
 	c.must(open)
@@ -318,7 +325,17 @@ func TestFirstPictureIsNotLost(t *testing.T) {
 	l.Open(5900)
 	c := newClient(t)
 	c.must(request{Do: "tunnel.up", Config: l.ClientConfig})
-	time.Sleep(time.Second)
+	// A busy computer can take seconds to start the VNC server.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		conn, err := net.Dial("tcp", "127.0.0.1:5989")
+		if err == nil {
+			_ = conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the VNC server did not start: %v", err)
+		}
+	}
 	found := make(chan bool, 1024)
 	forward := c.event
 	c.event = func(kind int, id int64, data []byte) {

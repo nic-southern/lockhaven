@@ -459,6 +459,11 @@ class AppState extends ChangeNotifier {
               continue;
             }
             link.set(Phase.needsPassword, _passwordWanted(link));
+          case "no_keys":
+            link.set(
+              Phase.needsPassword,
+              "The app found no SSH key on this computer.",
+            );
           case "login" || "password":
             link.set(Phase.needsPassword, _passwordWanted(link));
           case "host_changed":

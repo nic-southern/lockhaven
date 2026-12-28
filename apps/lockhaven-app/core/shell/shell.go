@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -93,9 +94,8 @@ func note(signer ssh.Signer, used *Used, value Used) ssh.Signer {
 	return n
 }
 
-func (l Login) signers(used *Used) ([]ssh.Signer, func()) {
+func (l Login) certificates(used *Used) []ssh.Signer {
 	var signers []ssh.Signer
-	done := func() {}
 	if l.Key != nil {
 		if base, err := ssh.NewSignerFromKey(l.Key.private); err == nil {
 			for _, line := range l.Certificates {
@@ -111,29 +111,83 @@ func (l Login) signers(used *Used) ([]ssh.Signer, func()) {
 			}
 		}
 	}
-	if socket := os.Getenv("SSH_AUTH_SOCK"); l.UseAgent && socket != "" {
-		if c, err := net.Dial("unix", socket); err == nil {
-			done = func() { _ = c.Close() }
-			client := agent.NewClient(c)
-			names := map[string]string{}
-			if keys, err := client.List(); err == nil {
-				for _, key := range keys {
-					names[string(key.Marshal())] = key.Comment
-				}
-			}
-			if held, err := client.Signers(); err == nil {
-				for _, signer := range held {
-					name := names[string(signer.PublicKey().Marshal())]
-					if name == "" {
-						name = ssh.FingerprintSHA256(signer.PublicKey())
-					}
-					signers = append(signers, note(signer, used, Used{Method: "key", Key: name}))
-				}
-			}
+	return signers
+}
+
+// keys are the ones an SSH agent on this computer holds.
+func (l Login) keys(used *Used) ([]ssh.Signer, func()) {
+	if !l.UseAgent {
+		return nil, func() {}
+	}
+	for _, socket := range agentSockets() {
+		c, err := net.Dial("unix", socket)
+		if err != nil {
+			continue
+		}
+		// One that never answers must not hold up the login. Signing gets all
+		// the time it needs, since it may wait for the person.
+		_ = c.SetDeadline(time.Now().Add(agentTimeout))
+		held := agentSigners(agent.NewClient(c), used)
+		_ = c.SetDeadline(time.Time{})
+		if len(held) == 0 {
+			_ = c.Close()
+			continue
+		}
+		return held, func() { _ = c.Close() }
+	}
+	return nil, func() {}
+}
+
+const agentTimeout = 2 * time.Second
+
+// agentSockets is where an SSH agent may listen. An app started from the menu
+// or a link often doesn't get SSH_AUTH_SOCK, which many shells set themselves,
+// so the usual places in this person's own folders are tried after it.
+func agentSockets() []string {
+	var sockets []string
+	if socket := os.Getenv("SSH_AUTH_SOCK"); socket != "" {
+		sockets = append(sockets, socket)
+	}
+	if run := os.Getenv("XDG_RUNTIME_DIR"); run != "" {
+		for _, name := range []string{"ssh-agent.socket", "ssh-agent", "openssh_agent", "gcr/ssh", "keyring/ssh"} {
+			sockets = append(sockets, filepath.Join(run, name))
 		}
 	}
-	return signers, done
+	if home, err := os.UserHomeDir(); err == nil {
+		// Where ssh-agent puts it since OpenSSH 10.1.
+		if found, err := filepath.Glob(filepath.Join(home, ".ssh", "agent", "s.*")); err == nil {
+			sockets = append(sockets, found...)
+		}
+	}
+	return sockets
 }
+
+func agentSigners(client agent.ExtendedAgent, used *Used) []ssh.Signer {
+	keys, err := client.List()
+	if err != nil || len(keys) == 0 {
+		return nil
+	}
+	names := map[string]string{}
+	for _, key := range keys {
+		names[string(key.Marshal())] = key.Comment
+	}
+	held, err := client.Signers()
+	if err != nil {
+		return nil
+	}
+	var signers []ssh.Signer
+	for _, signer := range held {
+		name := names[string(signer.PublicKey().Marshal())]
+		if name == "" {
+			name = ssh.FingerprintSHA256(signer.PublicKey())
+		}
+		signers = append(signers, note(signer, used, Used{Method: "key", Key: name}))
+	}
+	return signers
+}
+
+// ErrNoKeys means no certificate was accepted and there was no key to try.
+var ErrNoKeys = errors.New("there is no key to sign in with")
 
 // ErrLogin means the device answered but refused every login that was tried.
 var ErrLogin = errors.New("the device did not accept this login")
@@ -164,7 +218,7 @@ func Open(
 	columns, rows int, output func([]byte), ended func(error),
 ) (*Shell, error) {
 	var used Used
-	signers, done := login.signers(&used)
+	keys, done := login.keys(&used)
 	defer done()
 	config := &ssh.ClientConfig{
 		User:            login.User,
@@ -173,7 +227,7 @@ func Open(
 	if algorithms := hosts.Algorithms(address); algorithms != nil {
 		config.HostKeyAlgorithms = algorithms
 	}
-	if len(signers) > 0 {
+	if signers := append(login.certificates(&used), keys...); len(signers) > 0 {
 		config.Auth = append(config.Auth, ssh.PublicKeys(signers...))
 	}
 	if login.Password != "" {
@@ -202,6 +256,9 @@ func Open(
 			return nil, changed
 		}
 		if strings.Contains(err.Error(), "unable to authenticate") {
+			if len(keys) == 0 && login.Password == "" {
+				return nil, ErrNoKeys
+			}
 			return nil, ErrLogin
 		}
 		return nil, fmt.Errorf("ssh: %w", err)

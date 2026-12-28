@@ -1,3 +1,5 @@
+import "dart:ui" show ParagraphBuilder, ParagraphConstraints;
+
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/screens/open_dialog.dart";
@@ -32,6 +34,8 @@ const _terminalColors = TerminalTheme(
   searchHitBackgroundCurrent: Color(0xFF7FD6A4),
   searchHitForeground: Color(0xFF0F181F),
 );
+
+const _terminalPadding = 12.0;
 
 const _terminalText = TerminalStyle(
   fontSize: 14,
@@ -223,13 +227,15 @@ class _LinkPane extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               if (link is ShellLink)
-                TerminalView(
-                  link.terminal,
-                  focusNode: link.focus,
-                  theme: _terminalColors,
-                  textStyle: _terminalText,
-                  padding: const EdgeInsets.all(12),
-                  readOnly: link.phase != Phase.open,
+                _WholeRows(
+                  child: TerminalView(
+                    link.terminal,
+                    focusNode: link.focus,
+                    theme: _terminalColors,
+                    textStyle: _terminalText,
+                    padding: const EdgeInsets.all(_terminalPadding),
+                    readOnly: link.phase != Phase.open,
+                  ),
                 )
               else if (link is ScreenLink)
                 ScreenView(link),
@@ -238,6 +244,49 @@ class _LinkPane extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Gives a terminal the height of whole rows. It scrolls to its end, so any
+/// height left over would cut the row at the top in half.
+class _WholeRows extends StatelessWidget {
+  const _WholeRows({required this.child});
+
+  final Widget child;
+
+  static double _rowHeight(TextScaler scaler) {
+    // Measured the way the terminal does it.
+    final style = _terminalText.toTextStyle();
+    final builder = ParagraphBuilder(style.getParagraphStyle())
+      ..pushStyle(style.getTextStyle(textScaler: scaler))
+      ..addText("mmmmmmmmmm");
+    final paragraph = builder.build()
+      ..layout(const ParagraphConstraints(width: double.infinity));
+    final height = paragraph.height;
+    paragraph.dispose();
+    return height;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final row = _rowHeight(MediaQuery.textScalerOf(context));
+    return ColoredBox(
+      color: _terminalColors.background,
+      child: LayoutBuilder(
+        builder: (_, box) {
+          const edges = 2 * _terminalPadding;
+          final rows = ((box.maxHeight - edges) / row).floor();
+          return Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              // The hair on top keeps rounding from losing a row.
+              height: rows < 1 ? box.maxHeight : rows * row + edges + 0.01,
+              child: child,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -386,7 +435,8 @@ class _PasswordFormState extends State<_PasswordForm> {
         Text(widget.link.message),
         if (ssh)
           Text(
-            "To use a key, run ssh-add and try again. Or enter the password.",
+            "To use a key, load it with ssh-add and try again. Or enter the "
+            "password.",
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
