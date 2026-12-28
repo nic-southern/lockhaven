@@ -86,6 +86,15 @@ export async function GET(
     )
   }
 
+  // Replay access is granted on the finished connection, so a session still in
+  // progress cannot be joined this way.
+  if (!row.session.endedAt) {
+    return NextResponse.json(
+      { error: "This recording is available after the session ends." },
+      { status: 409 }
+    )
+  }
+
   let historyId: string | null = null
   try {
     const history =
@@ -101,6 +110,8 @@ export async function GET(
       { status: 404 }
     )
   }
+
+  await getRemoteAccessProvider().grantPlayback(connectionName, actor.id)
 
   const playerUrl = buildSessionHistoryPlayerUrl(
     // pragma: allowlist secret
