@@ -23,9 +23,9 @@ const (
 	Port = 5900
 	unit = "lockhaven-screen.service"
 	// Passwords in this protocol stop counting after eight characters.
-	passwordLength   = 8
-	passwordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
-	checkEvery       = 3 * time.Second
+	passwordLength = 8
+	letters        = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+	checkEvery     = 3 * time.Second
 )
 
 func passwordFile() string {
@@ -98,11 +98,11 @@ func ownServer() bool {
 func newPassword() (string, error) {
 	out := make([]byte, passwordLength)
 	for i := range out {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(passwordAlphabet))))
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(letters))))
 		if err != nil {
 			return "", err
 		}
-		out[i] = passwordAlphabet[n.Int64()]
+		out[i] = letters[n.Int64()]
 	}
 	return string(out), nil
 }
