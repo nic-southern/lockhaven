@@ -146,7 +146,7 @@ export function JoinReview({
               value={
                 device.serviceTypes.includes("vnc")
                   ? "Set up after approval"
-                  : "Not available"
+                  : "Not available. It needs an X11 desktop"
               }
             />
           </dl>
