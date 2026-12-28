@@ -1,9 +1,14 @@
 import type { Metadata } from "next"
 
 import { AuthShell } from "@/components/auth/auth-shell"
+import { CodeBlock } from "@/components/dashboard/code-block"
 import { Button } from "@/components/ui/button"
+import { agentInstallCommand, configuredHubUrl } from "@/lib/agent-package"
 
 export const metadata: Metadata = { title: "Set up a computer" }
+
+// The address comes from the settings of the running server.
+export const dynamic = "force-dynamic"
 
 const steps = [
   "Download the installer and open it. Your computer asks for its password.",
@@ -12,6 +17,7 @@ const steps = [
 ]
 
 export default function GetAgentPage() {
+  const hubUrl = configuredHubUrl()
   return (
     <AuthShell
       title="Set up this computer"
@@ -38,16 +44,15 @@ export default function GetAgentPage() {
           <li key={step}>{step}</li>
         ))}
       </ol>
-      <div className="flex flex-col gap-2 text-sm">
-        <p className="text-muted-foreground">
-          If the file doesn&apos;t open, run this in a terminal. It shows the
-          code when it&apos;s done.
-        </p>
-        <code className="overflow-x-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs">
-          sudo apt install ~/Downloads/lockhaven-agent_amd64.deb && sudo
-          lockhaven-agent status
-        </code>
-      </div>
+      {hubUrl ? (
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="text-muted-foreground">
+            No desktop, or the file doesn&apos;t open? Run this in a terminal.
+            It shows the code when it&apos;s done.
+          </p>
+          <CodeBlock value={agentInstallCommand(hubUrl)} />
+        </div>
+      ) : null}
     </AuthShell>
   )
 }

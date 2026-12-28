@@ -146,7 +146,7 @@ export function JoinReview({
               value={
                 device.serviceTypes.includes("vnc")
                   ? "Set up after approval"
-                  : "Not available on this desktop"
+                  : "Not available"
               }
             />
           </dl>
@@ -225,6 +225,11 @@ export function JoinReview({
                 }))}
               />
             </FormField>
+            {check.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                We couldn&apos;t check the device list. Reload the page.
+              </p>
+            ) : null}
             {check.data?.blocked ? (
               <p role="alert" className="text-sm text-destructive">
                 {check.data.blocked}
