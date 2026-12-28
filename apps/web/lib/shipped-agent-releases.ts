@@ -4,9 +4,11 @@ import path from "node:path"
 import { agentReleases } from "@nms/db"
 import { db } from "@nms/db/client"
 import {
+  parseReleaseSignature,
   parseSha256Sidecar,
   shippedAgentBinaries,
   shippedAgentDownloadPath,
+  SHIPPED_AGENT_CHANNEL,
   SHIPPED_AGENT_VERSION,
   type AgentReleasePlatform,
 } from "@nms/shared"
@@ -14,9 +16,10 @@ import {
 export type ShippedReleaseRow = {
   platform: AgentReleasePlatform
   version: string
-  channel: "stable"
+  channel: typeof SHIPPED_AGENT_CHANNEL
   downloadUrl: string
   sha256: string
+  signature: string | null
 }
 
 /** Read checksum sidecars next to the binaries this process can serve. */
@@ -30,12 +33,16 @@ export function collectShippedReleaseFiles(
     if (!existsSync(binaryPath) || !existsSync(sidecarPath)) continue
     const sha256 = parseSha256Sidecar(readFileSync(sidecarPath, "utf8"))
     if (!sha256) continue
+    const signaturePath = path.join(installDir, `${binary.fileName}.sig`)
     rows.push({
       platform: binary.platform,
       version: SHIPPED_AGENT_VERSION,
-      channel: "stable",
+      channel: SHIPPED_AGENT_CHANNEL,
       downloadUrl: shippedAgentDownloadPath(binary.fileName),
       sha256,
+      signature: existsSync(signaturePath)
+        ? parseReleaseSignature(readFileSync(signaturePath, "utf8"))
+        : null,
     })
   }
   return rows
@@ -77,6 +84,7 @@ export async function seedShippedAgentReleases(options?: {
         channel: row.channel,
         downloadUrl: row.downloadUrl,
         sha256: row.sha256,
+        signature: row.signature,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -88,6 +96,7 @@ export async function seedShippedAgentReleases(options?: {
         set: {
           downloadUrl: row.downloadUrl,
           sha256: row.sha256,
+          signature: row.signature,
           updatedAt: now,
         },
       })

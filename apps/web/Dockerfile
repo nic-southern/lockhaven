@@ -1,13 +1,24 @@
 FROM golang:1.22-alpine AS agent
 WORKDIR /src
 COPY apps/lockhaven-agent ./
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version.Version=0.3.1" -o /out/lockhaven-agent-linux-amd64 ./cmd/lockhaven-agent  # pragma: allowlist secret
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version.Version=0.3.1" -o /out/lockhaven-agent-linux-arm64 ./cmd/lockhaven-agent  # pragma: allowlist secret
-RUN CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w -X github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version.Version=0.3.1" -o /out/lockhaven-agent-windows-amd64.exe ./cmd/lockhaven-agent  # pragma: allowlist secret
-RUN CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags="-s -w -X github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version.Version=0.3.1" -o /out/lockhaven-agent-windows-arm64.exe ./cmd/lockhaven-agent  # pragma: allowlist secret
-RUN set -eu; \
-  for bin in /out/lockhaven-agent-linux-amd64 /out/lockhaven-agent-linux-arm64 /out/lockhaven-agent-windows-amd64.exe /out/lockhaven-agent-windows-arm64.exe; do \
+# With the agent_release_key build secret, agents embed the matching public key
+# and later install only builds signed with it. Without it they are unsigned.
+RUN --mount=type=secret,id=agent_release_key set -eu; \
+  version="$(sed -n 's/^var Version = "\(.*\)"$/\1/p' internal/version/version.go)"; \
+  test -n "$version"; \
+  module=github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal; \
+  export CGO_ENABLED=0 RELEASE_KEY_FILE=/run/secrets/agent_release_key; \
+  go build -o /usr/local/bin/sign-release ./cmd/sign-release; \
+  public_key=""; \
+  if [ -s "$RELEASE_KEY_FILE" ]; then public_key="$(sign-release public-key)"; fi; \
+  for target in linux-amd64 linux-arm64 windows-amd64 windows-arm64; do \
+    bin="/out/lockhaven-agent-$target"; \
+    case "$target" in windows-*) bin="$bin.exe" ;; esac; \
+    GOOS="${target%-*}" GOARCH="${target#*-}" go build -trimpath \
+      -ldflags="-s -w -X $module/version.Version=$version -X $module/release.PublicKey=$public_key" \
+      -o "$bin" ./cmd/lockhaven-agent; \
     sha256sum "$bin" | awk '{print $1}' > "$bin.sha256"; \
+    if [ -n "$public_key" ]; then sign-release sign "$target" "$version" "$bin" > "$bin.sig"; fi; \
   done
 
 FROM node:22-alpine AS base
@@ -39,14 +50,7 @@ RUN mkdir -p apps/web/public/install \
   && cp scripts/install-lockhaven-agent.ps1 apps/web/public/install/install-lockhaven-agent.ps1 \
   && cp scripts/print-asset-labels.sh apps/web/public/install/print-asset-labels.sh \
   && cp scripts/install-ptouch-print.sh apps/web/public/install/install-ptouch-print.sh
-COPY --from=agent /out/lockhaven-agent-linux-amd64 apps/web/public/install/lockhaven-agent-linux-amd64
-COPY --from=agent /out/lockhaven-agent-linux-arm64 apps/web/public/install/lockhaven-agent-linux-arm64
-COPY --from=agent /out/lockhaven-agent-windows-amd64.exe apps/web/public/install/lockhaven-agent-windows-amd64.exe
-COPY --from=agent /out/lockhaven-agent-windows-arm64.exe apps/web/public/install/lockhaven-agent-windows-arm64.exe
-COPY --from=agent /out/lockhaven-agent-linux-amd64.sha256 apps/web/public/install/lockhaven-agent-linux-amd64.sha256
-COPY --from=agent /out/lockhaven-agent-linux-arm64.sha256 apps/web/public/install/lockhaven-agent-linux-arm64.sha256
-COPY --from=agent /out/lockhaven-agent-windows-amd64.exe.sha256 apps/web/public/install/lockhaven-agent-windows-amd64.exe.sha256
-COPY --from=agent /out/lockhaven-agent-windows-arm64.exe.sha256 apps/web/public/install/lockhaven-agent-windows-arm64.exe.sha256
+COPY --from=agent /out/ apps/web/public/install/
 RUN pnpm --dir /repo build:packages && pnpm --filter @nms/web build
 
 FROM node:22-alpine AS runner

@@ -1,6 +1,7 @@
 import {
   requestInfoFromHeaders,
   loadAssignedServices,
+  loadSshTrust,
   returnArchivedDeviceToService,
   syncArchivedDeviceAlerts,
   upsertAssetFromDeviceReport,
@@ -22,9 +23,11 @@ import {
   archivedDeviceReturnSignal,
   checkInIssuePaths,
   checkInSchema,
+  deviceSupportsSshCertificates,
   hasPoisonedKeys,
   hostnamesMatch,
   hubCheckInResponse,
+  hubSshCertificateSettings,
   normalizeHostname,
   requestedDeviceIdFromUnknown,
   resolveAgentDownloadUrl,
@@ -282,6 +285,7 @@ export async function POST(request: Request) {
     releaseRows,
     assignedModules,
     assignedServices,
+    sshTrust,
   ] = await Promise.all([
     db
       .select({ agentChannel: organizations.agentChannel })
@@ -300,10 +304,12 @@ export async function POST(request: Request) {
         platform: agentReleases.platform,
         downloadUrl: agentReleases.downloadUrl,
         sha256: agentReleases.sha256,
+        signature: agentReleases.signature,
       })
       .from(agentReleases),
     loadAssignedModules(db, device),
     loadAssignedServices(db, device),
+    device.sshCertificatesEnabled ? loadSshTrust() : Promise.resolve(null),
   ])
 
   const moduleDecision = validateReportedModules(assignedModules, input.modules)
@@ -349,12 +355,37 @@ export async function POST(request: Request) {
         osVersion: input.os_version,
         ...(input.architecture ? { architecture: input.architecture } : {}),
         agentVersion: input.agent_version,
+        ...(input.ssh_certificates
+          ? {
+              sshCertificateStatus: input.ssh_certificates.status,
+              sshCertificateDetail: input.ssh_certificates.detail ?? null,
+              sshCertificateCheckedAt: now,
+            }
+          : {}),
         lastSeenAt: now,
         agentLastCheckInAt: now,
         updatedAt: now,
         status,
       })
       .where(eq(devices.id, input.device_id))
+
+    if (
+      input.ssh_certificates &&
+      input.ssh_certificates.status !== device.sshCertificateStatus
+    ) {
+      await tx.insert(auditEvents).values({
+        organizationId: device.organizationId,
+        siteId: device.siteId,
+        deviceId: device.id,
+        eventType: "device_ssh_certificates_reported",
+        severity: severityForEvent("device_ssh_certificates_reported"),
+        eventData: {
+          status: input.ssh_certificates.status,
+          previousStatus: device.sshCertificateStatus,
+          detail: input.ssh_certificates.detail ?? null,
+        },
+      })
+    }
 
     if (hostnameChanged && adoptHostname) {
       const info = requestInfoFromHeaders(request.headers)
@@ -476,9 +507,21 @@ export async function POST(request: Request) {
       desiredAgentVersion: desired?.version,
       downloadUrl,
       sha256: desired?.sha256,
+      releaseSignature: desired?.signature,
       commands,
       modules: assignedModules,
       assignedServices,
+      sshCertificates: deviceSupportsSshCertificates({
+        osFamily: input.os_family,
+        agentVersion: input.agent_version,
+      })
+        ? hubSshCertificateSettings({
+            enabled: device.sshCertificatesEnabled,
+            status:
+              input.ssh_certificates?.status ?? device.sshCertificateStatus,
+            trust: sshTrust,
+          })
+        : undefined,
     })
   )
 }
