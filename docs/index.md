@@ -6,6 +6,7 @@
 - [Database](database.md)
 - [Infrastructure](infrastructure.md)
 - [Enrollment](enrollment.md)
+- [SSH certificates](ssh-certificates.md)
 - [Single sign-on](sso.md)
 - [Reports](reporting.md)
 - [Log export (OTLP / SIEM)](log-export.md)

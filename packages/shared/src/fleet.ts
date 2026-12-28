@@ -53,7 +53,12 @@ export const agentReleasePlatformLabels: Record<AgentReleasePlatform, string> =
   }
 
 /** Version baked into the Hub image's agent binaries. */
-export const SHIPPED_AGENT_VERSION = "0.3.1"
+export const SHIPPED_AGENT_VERSION = "0.4.0"
+/**
+ * Channel the shipped agent is published to. A deploy must not offer a new
+ * agent to every device at once; it is moved to stable from Fleet.
+ */
+export const SHIPPED_AGENT_CHANNEL = "beta" satisfies AgentChannel
 
 export const shippedAgentBinaries = [
   {
@@ -86,6 +91,20 @@ export function parseSha256Sidecar(contents: string) {
   const token = contents.trim().split(/\s+/)[0]?.toLowerCase() ?? ""
   return /^[a-f0-9]{64}$/.test(token) ? token : null
 }
+
+/** Base64 Ed25519 signature written next to a shipped binary. */
+export function parseReleaseSignature(contents: string) {
+  const value = contents.trim()
+  return /^[A-Za-z0-9+/]{86}==$/.test(value) ? value : null
+}
+
+export const releaseSignatureSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => parseReleaseSignature(value) !== null,
+    "Paste the whole signature."
+  )
 
 export const agentCommandKindLabels: Record<AgentCommandKind, string> = {
   reboot: "Restart device",
@@ -335,6 +354,7 @@ export type AgentReleasePick = {
   platform: AgentReleasePlatform
   downloadUrl: string
   sha256?: string
+  signature?: string | null
 }
 
 /**

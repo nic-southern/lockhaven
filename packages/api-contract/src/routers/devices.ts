@@ -61,6 +61,10 @@ import {
   revokeDeviceInfrastructureAccess,
   setDeviceInfrastructure,
 } from "../infrastructure-access"
+import {
+  setDeviceSshCertificates,
+  sshCertificatesConfigured,
+} from "../ssh-certificates"
 import { syncArchivedDeviceAlerts } from "../alerts"
 import type { ApiContext } from "../context"
 import {
@@ -140,6 +144,10 @@ function deviceRowSelection() {
     archivedAt: devices.archivedAt,
     archivedByUserId: devices.archivedByUserId,
     infrastructure: devices.infrastructure,
+    sshCertificatesEnabled: devices.sshCertificatesEnabled,
+    sshCertificateStatus: devices.sshCertificateStatus,
+    sshCertificateDetail: devices.sshCertificateDetail,
+    sshCertificateCheckedAt: devices.sshCertificateCheckedAt,
     hasCheckInSecret:
       sql<boolean>`(${devices.checkInSecretHash} is not null)`.mapWith(Boolean),
     vpnIpv4: vpnIdentities.vpnIpv4,
@@ -297,6 +305,7 @@ async function deviceReleaseTarget(
   )
   return {
     desiredAgentVersion: desired?.version ?? null,
+    sshCertificatesAvailable: sshCertificatesConfigured(),
     agentBehind: Boolean(
       desired && isAgentBehind(record.agentVersion, desired.version)
     ),
@@ -1382,6 +1391,17 @@ export const devicesRouter = createTRPCRouter({
         siteId: device.siteId,
       })
       return setDeviceInfrastructure(ctx, device, input.infrastructure)
+    }),
+  setSshCertificates: permissionProcedure("device:update")
+    .input(z.object({ id: z.string().uuid(), enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const device = await loadDevice(ctx, input.id)
+      assertAuthorized(ctx.actor, "device:update", {
+        kind: "device",
+        organizationId: device.organizationId,
+        siteId: device.siteId,
+      })
+      return setDeviceSshCertificates(ctx, device, input.enabled)
     }),
   requestInfrastructureAccess: permissionProcedure("device:view")
     .input(

@@ -225,6 +225,12 @@ Without it, problems are only written to
 `journalctl -u lockhaven-tunnel-guard`. The guard runs on the hub, so it
 cannot report a hub that is off.
 
+## SSH certificates
+
+`ssh_certificate_key = true` creates the KMS key that signs SSH session
+certificates and lets the hub use it. Follow
+[SSH certificates](../../docs/ssh-certificates.md) before applying it.
+
 ## Migration runbook
 
 Plan for a maintenance window of about 30 minutes. Devices reconnect on their

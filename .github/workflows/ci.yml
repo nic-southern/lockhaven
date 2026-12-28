@@ -107,6 +107,8 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           push: true
+          secrets: |
+            ${{ matrix.package == 'lockhaven-web' && format('agent_release_key={0}', secrets.AGENT_RELEASE_KEY) || '' }}
           platforms: linux/amd64
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}

@@ -99,3 +99,9 @@ variable "github_oidc_provider_arn" {
   type        = string
   default     = ""
 }
+
+variable "ssh_certificate_key" {
+  description = "Create the KMS key that signs SSH session certificates. See docs/ssh-certificates.md."
+  type        = bool
+  default     = false
+}

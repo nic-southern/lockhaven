@@ -92,23 +92,36 @@ type CommandResult struct {
 }
 
 type CheckInRequest struct {
-	DeviceID       string          `json:"device_id"`
-	CheckInSecret  string          `json:"check_in_secret"`
-	AgentVersion   string          `json:"agent_version"`
-	Hostname       string          `json:"hostname"`
-	OSFamily       string          `json:"os_family"`
-	OSVersion      string          `json:"os_version"`
-	Architecture   string          `json:"architecture,omitempty"`
-	SerialNumber   string          `json:"serial_number,omitempty"`
-	Manufacturer   string          `json:"manufacturer,omitempty"`
-	Model          string          `json:"model,omitempty"`
-	VPN            any             `json:"vpn"`
-	Services       any             `json:"services"`
-	Metrics        any             `json:"metrics,omitempty"`
-	Packages       any             `json:"packages,omitempty"`
-	Titles         any             `json:"titles,omitempty"`
-	Modules        any             `json:"modules,omitempty"`
-	CommandResults []CommandResult `json:"command_results,omitempty"`
+	DeviceID        string                `json:"device_id"`
+	CheckInSecret   string                `json:"check_in_secret"`
+	AgentVersion    string                `json:"agent_version"`
+	Hostname        string                `json:"hostname"`
+	OSFamily        string                `json:"os_family"`
+	OSVersion       string                `json:"os_version"`
+	Architecture    string                `json:"architecture,omitempty"`
+	SerialNumber    string                `json:"serial_number,omitempty"`
+	Manufacturer    string                `json:"manufacturer,omitempty"`
+	Model           string                `json:"model,omitempty"`
+	VPN             any                   `json:"vpn"`
+	Services        any                   `json:"services"`
+	Metrics         any                   `json:"metrics,omitempty"`
+	Packages        any                   `json:"packages,omitempty"`
+	Titles          any                   `json:"titles,omitempty"`
+	Modules         any                   `json:"modules,omitempty"`
+	CommandResults  []CommandResult       `json:"command_results,omitempty"`
+	SSHCertificates *SSHCertificateReport `json:"ssh_certificates,omitempty"`
+}
+
+type SSHCertificateReport struct {
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// SSHCertificateSettings is absent when Hub has nothing to change.
+type SSHCertificateSettings struct {
+	Enabled     bool     `json:"enabled"`
+	TrustedKeys []string `json:"trusted_keys"`
+	LoginUsers  []string `json:"login_users"`
 }
 
 type Title struct {
@@ -154,13 +167,15 @@ type ModuleReport struct {
 }
 
 type CheckInResponse struct {
-	OK                  bool               `json:"ok"`
-	DesiredAgentVersion string             `json:"desired_agent_version"`
-	DownloadURL         string             `json:"download_url"`
-	SHA256              string             `json:"sha256"`
-	Commands            []any              `json:"commands"`
-	Modules             []ModuleDefinition `json:"modules"`
-	AssignedServices    []AssignedService  `json:"assigned_services"`
+	OK                  bool                    `json:"ok"`
+	DesiredAgentVersion string                  `json:"desired_agent_version"`
+	DownloadURL         string                  `json:"download_url"`
+	SHA256              string                  `json:"sha256"`
+	ReleaseSignature    string                  `json:"release_signature"`
+	SSHCertificates     *SSHCertificateSettings `json:"ssh_certificates"`
+	Commands            []any                   `json:"commands"`
+	Modules             []ModuleDefinition      `json:"modules"`
+	AssignedServices    []AssignedService       `json:"assigned_services"`
 }
 
 type AssignedService struct {
@@ -248,4 +263,27 @@ func (c *Client) CheckIn(req CheckInRequest) (*CheckInResponse, error) {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// SSHTestCertificate returns a short-lived certificate that only lets this
+// device log in to itself.
+func (c *Client) SSHTestCertificate(deviceID, checkInSecret, publicKey string) (string, error) {
+	status, raw, err := c.postJSON("/api/agent/ssh-test", map[string]string{
+		"device_id":       deviceID,
+		"check_in_secret": checkInSecret,
+		"public_key":      publicKey,
+	})
+	if err != nil {
+		return "", err
+	}
+	if status != http.StatusOK {
+		return "", fmt.Errorf("test certificate refused (%d)", status)
+	}
+	var out struct {
+		Certificate string `json:"certificate"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return "", err
+	}
+	return out.Certificate, nil
 }

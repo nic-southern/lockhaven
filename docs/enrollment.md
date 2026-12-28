@@ -49,7 +49,10 @@ Specified`, `None`, `Default string`, `System Serial Number`, `0`,
     — never a shell or SSH string. The client refuses anything else and
     reports the result on the next check-in. Module definitions are
     Hub-issued collector lists; the agent only reads local process and file
-    state. Poisoned module payloads fail closed (400).
+    state. Poisoned module payloads fail closed (400). `release_signature`
+    accompanies a signed build, and `ssh_certificates` carries the signing keys
+    a device should trust once [certificate logins](ssh-certificates.md) are
+    on.
 11. The worker reconciles the server peer and status tables.
 
 The Linux and Windows endpoint agent is a static binary (`apps/lockhaven-agent`).
@@ -232,3 +235,7 @@ Sites get an SSH keypair automatically when created. Organizations get an
 imaging SSH keypair automatically when you create an imaging token or enroll
 without a site. Enrollment installs the matching public key on Linux hosts with
 no operator steps. Console sessions use the stored private key.
+
+With **SSH on new devices** turned on for an organization, Linux enrollments get
+no shared key and are set up for [SSH certificates](ssh-certificates.md)
+instead.

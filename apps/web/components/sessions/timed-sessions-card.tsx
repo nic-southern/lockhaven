@@ -7,6 +7,7 @@ import { ACCESS_SESSION_MAX_MINUTES } from "@nms/shared"
 
 import { CopyableText } from "@/components/dashboard/copyable-text"
 import { SectionCard } from "@/components/dashboard/section-card"
+import { SshCertificateDialog } from "@/components/sessions/ssh-certificate-dialog"
 import { StartSessionDialog } from "@/components/sessions/start-session-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -117,6 +118,7 @@ function TimedSessionRow({
 }) {
   const utils = trpc.useUtils()
   const [expanded, setExpanded] = React.useState(false)
+  const [certificateOpen, setCertificateOpen] = React.useState(false)
   const extend = trpc.accessSessions.extend.useMutation({
     async onSuccess(result) {
       await utils.accessSessions.active.invalidate()
@@ -185,6 +187,15 @@ function TimedSessionRow({
         ) : null}
       </div>
       <div className="flex gap-2">
+        {session.canGetCertificate ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCertificateOpen(true)}
+          >
+            Get certificate
+          </Button>
+        ) : null}
         {session.canExtend ? (
           <Button
             variant="outline"
@@ -217,6 +228,14 @@ function TimedSessionRow({
           </Button>
         ) : null}
       </div>
+      {session.canGetCertificate ? (
+        <SshCertificateDialog
+          groupId={session.groupId}
+          address={session.devices[0]?.address}
+          open={certificateOpen}
+          onOpenChange={setCertificateOpen}
+        />
+      ) : null}
     </li>
   )
 }

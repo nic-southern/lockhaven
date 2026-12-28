@@ -497,7 +497,11 @@ export async function POST(request: Request) {
 
     let sshAccess: SshAccess | null = null
     let sshPrivateKey: string | null = null
-    if (requestsSsh && env.remoteCredentialsKey) {
+    // Hosts that enroll for certificate logins never receive the shared key.
+    const certificateLogin =
+      organization.sshCertificateEnrollment &&
+      input.os_family.toLowerCase() === "linux"
+    if (requestsSsh && !certificateLogin && env.remoteCredentialsKey) {
       const resolved = await resolveEnrollmentSsh(
         tx,
         token,
@@ -553,6 +557,7 @@ export async function POST(request: Request) {
         .update(devices)
         .set({
           hostname: input.hostname,
+          ...(certificateLogin ? { sshCertificatesEnabled: true } : {}),
           osFamily: input.os_family,
           osVersion: input.os_version,
           architecture: input.architecture,
@@ -668,6 +673,7 @@ export async function POST(request: Request) {
         architecture: input.architecture,
         serialNumber: input.serial_number,
         checkInSecretHash,
+        sshCertificatesEnabled: certificateLogin,
         status: "enrolled",
       })
       .returning()

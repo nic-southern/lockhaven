@@ -57,6 +57,7 @@ type ReleaseForm = {
   channel: AgentChannel
   downloadUrl: string
   sha256: string
+  signature: string
   notes: string
 }
 
@@ -66,6 +67,7 @@ const emptyRelease = (): ReleaseForm => ({
   channel: "stable",
   downloadUrl: "",
   sha256: "",
+  signature: "",
   notes: "",
 })
 
@@ -207,6 +209,7 @@ export default function FleetPage() {
       channel: releaseForm.channel,
       downloadUrl: releaseForm.downloadUrl.trim(),
       sha256: releaseForm.sha256.trim(),
+      signature: releaseForm.signature.trim() || null,
       notes: releaseForm.notes.trim() || null,
     }
     if (releaseForm.id) {
@@ -467,6 +470,7 @@ export default function FleetPage() {
                                   channel: release.channel,
                                   downloadUrl: release.downloadUrl,
                                   sha256: release.sha256,
+                                  signature: release.signature ?? "",
                                   notes: release.notes ?? "",
                                 })
                               }
@@ -664,6 +668,23 @@ export default function FleetPage() {
                     setReleaseForm({
                       ...releaseForm,
                       sha256: event.target.value,
+                    })
+                  }
+                  className="font-mono text-xs"
+                />
+              </FormField>
+              <FormField
+                label="Signature"
+                htmlFor="release-signature"
+                description="Agents built with a release key only install signed releases."
+              >
+                <Input
+                  id="release-signature"
+                  value={releaseForm.signature}
+                  onChange={(event) =>
+                    setReleaseForm({
+                      ...releaseForm,
+                      signature: event.target.value,
                     })
                   }
                   className="font-mono text-xs"

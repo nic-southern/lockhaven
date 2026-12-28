@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import type { HubSshCertificateSettings } from "./ssh-certificates"
+
 import {
   encodeHubModules,
   hubModulesResponseSchema,
@@ -566,9 +568,11 @@ export function hubCheckInResponse(args?: {
   desiredAgentVersion?: string
   downloadUrl?: string
   sha256?: string
+  releaseSignature?: string | null
   commands?: unknown[]
   modules?: HubModuleDefinition[]
   assignedServices?: AssignedAgentService[]
+  sshCertificates?: HubSshCertificateSettings
 }) {
   const modules = encodeHubModules(args?.modules)
   const checksum = args?.sha256?.trim().toLowerCase()
@@ -581,10 +585,16 @@ export function hubCheckInResponse(args?: {
       : {}),
     ...(args?.downloadUrl ? { download_url: args.downloadUrl } : {}),
     ...(checksumOk ? { sha256: checksum } : {}),
+    ...(checksumOk && args?.releaseSignature
+      ? { release_signature: args.releaseSignature }
+      : {}),
     commands: encodeHubCommands(args?.commands),
     ...(modules.length > 0 ? { modules } : {}),
     ...(assignedServices.length > 0
       ? { assigned_services: assignedServices }
+      : {}),
+    ...(args?.sshCertificates
+      ? { ssh_certificates: args.sshCertificates }
       : {}),
   }
 }

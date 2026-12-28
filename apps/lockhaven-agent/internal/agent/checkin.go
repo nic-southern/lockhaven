@@ -5,6 +5,7 @@ import (
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/commands"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/config"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/hub"
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/sshcert"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version"
 )
 
@@ -78,6 +79,9 @@ func CheckIn(state *config.State) (CheckInResult, error) {
 	if serial := collect.HardwareSerial(); serial != "" {
 		req.SerialNumber = serial
 	}
+	if ssh := state.SSHCertificates; ssh != nil && ssh.Status != "" {
+		req.SSHCertificates = &hub.SSHCertificateReport{Status: ssh.Status, Detail: ssh.Detail}
+	}
 	response, err := client.CheckIn(req)
 	if err != nil {
 		return CheckInResult{}, err
@@ -91,6 +95,8 @@ func CheckIn(state *config.State) (CheckInResult, error) {
 		BaseURL:      state.BaseURL,
 		DownloadURL:  response.DownloadURL,
 		SHA256:       response.SHA256,
+		Version:      response.DesiredAgentVersion,
+		Signature:    response.ReleaseSignature,
 		DeferRestart: true,
 	}
 	rt.Services = servicesFromHub(response.AssignedServices)
@@ -115,6 +121,14 @@ func CheckIn(state *config.State) (CheckInResult, error) {
 		return CheckInResult{}, err
 	}
 
+	// After an update the new agent picks this up on its first check-in.
+	if response.SSHCertificates != nil && host.OSFamily == "linux" && !restartAfterUpdate {
+		next.SSHCertificates = applySSHCertificates(client, *state, *response.SSHCertificates)
+		if _, err := config.Save(next); err != nil {
+			return CheckInResult{}, err
+		}
+	}
+
 	if restartAfterUpdate {
 		spec := commands.RestartSpec(rt.GOOS)
 		_ = rt.SpawnDetached(spec.File, spec.Args)
@@ -124,6 +138,32 @@ func CheckIn(state *config.State) (CheckInResult, error) {
 	}
 
 	return CheckInResult{Accepted: len(accepted), Refused: len(refused)}, nil
+}
+
+func applySSHCertificates(client *hub.Client, state config.State, settings hub.SSHCertificateSettings) *sshcert.State {
+	manager := sshcert.NewManager(state.DeviceID, func(publicKey string) (string, error) {
+		return client.SSHTestCertificate(state.DeviceID, state.CheckInSecret, publicKey)
+	})
+	return manager.Apply(sshcert.Settings{
+		Enabled:     settings.Enabled,
+		TrustedKeys: settings.TrustedKeys,
+		LoginUsers:  settings.LoginUsers,
+	}, state.SSHCertificates)
+}
+
+// AcceptNewSSHKeys lets the next check-in replace the signing keys this device
+// trusts for SSH logins.
+func AcceptNewSSHKeys() error {
+	state, _, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if state.SSHCertificates == nil {
+		state.SSHCertificates = &sshcert.State{}
+	}
+	state.SSHCertificates.AcceptNewKeys = true
+	_, err = config.Save(*state)
+	return err
 }
 
 func servicesFromHub(rows []hub.AssignedService) []commands.ServiceAllow {

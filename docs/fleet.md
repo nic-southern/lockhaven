@@ -20,6 +20,24 @@ restarts its service. It will not download from another host. Agents on 0.2.0
 need one reinstall before that command can run; 0.3.0 and newer can update in
 place.
 
+The agent inside a new Hub image starts on **Beta**, so deploying Hub changes no
+device that follows Stable. Publish the same version to Stable once it has
+proven itself.
+
+## Signed builds
+
+Builds can carry a signature made with a key that Hub does not have. Agents
+built that way install only builds signed with the same key, and only newer
+versions.
+
+1. Make the key once, on your own computer, from `apps/lockhaven-agent`:
+   `go run ./cmd/sign-release new-key > release.key`.
+2. Save the file's content as the `AGENT_RELEASE_KEY` repository secret and keep
+   an offline copy. Losing it means reinstalling agents by hand to update them.
+
+Without the secret, images hold unsigned builds and agents check the checksum
+only. A device moves to signed builds with its first update to one.
+
 ## How an update gets queued
 
 Hub does **not** auto-enqueue `update` when a device is behind. Something else

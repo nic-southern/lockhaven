@@ -15,6 +15,10 @@ import { z } from "zod"
 
 import type { ServiceType } from "@nms/shared"
 
+import { writeSshString } from "./ssh-cert"
+
+export * from "./ssh-cert"
+
 export type RemoteAccessSessionRequest = {
   deviceId: string
   serviceId: string
@@ -26,6 +30,8 @@ export type RemoteAccessSessionRequest = {
   password?: string | null
   username?: string | null
   privateKey?: string | null
+  /** Certificate for `privateKey`, for devices that accept them. */
+  certificate?: string | null
   launchId?: string
 }
 
@@ -118,13 +124,6 @@ export function decryptSecret(payload: EncryptedSecret, secret: string) {
     decipher.update(Buffer.from(payload.ciphertext, "base64")),
     decipher.final(),
   ]).toString("utf8")
-}
-
-function writeSshString(value: Buffer | string) {
-  const payload = typeof value === "string" ? Buffer.from(value) : value
-  const length = Buffer.alloc(4)
-  length.writeUInt32BE(payload.length)
-  return Buffer.concat([length, payload])
 }
 
 export function exportOpenSshEd25519PublicKey(
@@ -254,6 +253,7 @@ type UpsertConnectionInput = {
   password?: string | null
   username?: string | null
   privateKey?: string | null
+  certificate?: string | null
   recordingRoot?: string | null
   recordingName?: string | null
 }
@@ -500,6 +500,15 @@ class GuacamoleConnectionStore {
           `,
           [connectionId, input.privateKey]
         )
+        if (input.certificate) {
+          await client.query(
+            `
+              INSERT INTO guacamole_connection_parameter (connection_id, parameter_name, parameter_value)
+              VALUES ($1, 'public-key', $2)
+            `,
+            [connectionId, input.certificate]
+          )
+        }
       }
 
       if (input.protocol === "ssh") {
@@ -686,6 +695,7 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
       password: request.password,
       username: request.username,
       privateKey: request.privateKey,
+      certificate: request.certificate,
       recordingRoot,
       recordingName: connectionName,
     })

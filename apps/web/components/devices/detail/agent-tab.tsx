@@ -30,6 +30,7 @@ import { trpc } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
 
 import { DefinitionList } from "./definition-list"
+import { SshCertificatesCard } from "./ssh-certificates-card"
 import { type DeviceDetail, useInvalidateDevice } from "./shared"
 
 const deviceAgentActions = agentCommandKinds.filter(
@@ -292,6 +293,10 @@ export function AgentTab({ device }: { device: DeviceDetail }) {
           </div>
         </SectionCard>
       ) : null}
+
+      {tunnelOnly ? null : (
+        <SshCertificatesCard device={device} canUpdate={canUpdate} />
+      )}
 
       {(observationsQuery.data?.length ?? 0) > 0 ? (
         <SectionCard

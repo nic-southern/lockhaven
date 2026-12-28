@@ -25,6 +25,7 @@ import { EnrollmentInstallCommands } from "@/components/dashboard/enrollment-ins
 import { FormField } from "@/components/dashboard/form-field"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { CreateTunnelDeviceDialog } from "@/components/devices/create-tunnel-device-dialog"
+import { SshCertificateEnrollmentCard } from "@/components/devices/ssh-certificate-enrollment-card"
 import { SelectField } from "@/components/dashboard/select-field"
 import { formatDate, formatRelativeTime, statusLabel } from "@/lib/dashboard"
 import { trpc } from "@/lib/trpc"
@@ -842,6 +843,8 @@ export default function EnrollmentTokensPage() {
           </div>
         </DetailSheet>
       ) : null}
+
+      <SshCertificateEnrollmentCard organizations={organizations} />
 
       <ConfirmDialog
         open={rotateOpen}

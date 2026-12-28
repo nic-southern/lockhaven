@@ -25,6 +25,10 @@ import {
 } from "../access-sessions"
 import { permissionForServiceType } from "../helpers"
 import { combineConditions, deviceScopeCondition } from "../scope"
+import {
+  issueSessionSshCertificates,
+  sshCertificatesConfigured,
+} from "../ssh-certificates"
 import { createTRPCRouter, permissionProcedure } from "../trpc"
 
 const targetSchema = z.discriminatedUnion("kind", [
@@ -63,6 +67,7 @@ export const accessSessionsRouter = createTRPCRouter({
           siteId: devices.siteId,
           organizationId: devices.organizationId,
           vpnIpv4: vpnIdentities.vpnIpv4,
+          sshCertificatesEnabled: devices.sshCertificatesEnabled,
           tunnelLabel: adminVpnProfiles.label,
           userName: user.name,
           userEmail: user.email,
@@ -89,6 +94,7 @@ export const accessSessionsRouter = createTRPCRouter({
         )
         .orderBy(desc(accessSessions.createdAt), devices.displayName)
 
+      const certificatesConfigured = sshCertificatesConfigured()
       const groups = new Map<
         string,
         {
@@ -103,6 +109,7 @@ export const accessSessionsRouter = createTRPCRouter({
           isOwn: boolean
           canEnd: boolean
           canExtend: boolean
+          canGetCertificate: boolean
           devices: Array<{
             deviceId: string
             deviceName: string
@@ -138,9 +145,18 @@ export const accessSessionsRouter = createTRPCRouter({
             isOwn,
             canEnd: mayEnd,
             canExtend: isOwn && session.expiresAt < session.maxExpiresAt,
+            canGetCertificate: false,
             devices: [],
           }
           groups.set(session.groupId, group)
+        }
+        if (
+          isOwn &&
+          session.serviceType === "ssh" &&
+          row.sshCertificatesEnabled &&
+          certificatesConfigured
+        ) {
+          group.canGetCertificate = true
         }
         const tunnel = row.tunnelLabel || "Unnamed tunnel"
         if (!group.tunnels.includes(tunnel)) group.tunnels.push(tunnel)
@@ -174,6 +190,14 @@ export const accessSessionsRouter = createTRPCRouter({
   end: permissionProcedure("device:view")
     .input(groupInput)
     .mutation(({ ctx, input }) => endAccessSession(ctx, input)),
+  /** Whether this Hub can sign login certificates at all. */
+  certificateStatus: permissionProcedure("device:view").query(() => ({
+    available: sshCertificatesConfigured(),
+  })),
+  /** Login certificates for the actor's own SSH session and public key. */
+  sshCertificate: permissionProcedure("device:view")
+    .input(groupInput.extend({ publicKey: z.string().max(1000) }))
+    .mutation(({ ctx, input }) => issueSessionSshCertificates(ctx, input)),
   /**
    * Recent admin connections that no session covered, which stop working once
    * the tunnel requires sessions.

@@ -48,6 +48,7 @@ import {
   type AgentChannel,
   type AgentCommandKind,
   type AgentReleasePlatform,
+  type SshCertificateStatus,
   type AssetStatus,
   type CustomFieldAppliesTo,
   type CustomFieldType,
@@ -95,6 +96,13 @@ export const organizations = pgTable("organizations", {
     .default("stable"),
   /** Prefix for generated asset tracking tags (`LH-…`, `NME-…`). */
   trackingTagPrefix: text("tracking_tag_prefix").notNull().default("LH"),
+  /**
+   * New enrollments get certificate logins and no longer receive the shared
+   * SSH key.
+   */
+  sshCertificateEnrollment: boolean("ssh_certificate_enrollment")
+    .notNull()
+    .default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -806,6 +814,18 @@ export const devices = pgTable(
      * administrator requests a time-boxed allow.
      */
     infrastructure: boolean("infrastructure").notNull().default(false),
+    /** Whether the agent should accept logins with Hub's SSH certificates. */
+    sshCertificatesEnabled: boolean("ssh_certificates_enabled")
+      .notNull()
+      .default(false),
+    /** Last result the agent reported; null until it has tried. */
+    sshCertificateStatus: text(
+      "ssh_certificate_status"
+    ).$type<SshCertificateStatus>(),
+    sshCertificateDetail: text("ssh_certificate_detail"),
+    sshCertificateCheckedAt: timestamp("ssh_certificate_checked_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1917,6 +1937,8 @@ export const agentReleases = pgTable(
     channel: text("channel").$type<AgentChannel>().notNull(),
     downloadUrl: text("download_url").notNull(),
     sha256: text("sha256").notNull(),
+    /** Release key signature; agents built with a release key require it. */
+    signature: text("signature"),
     notes: text("notes"),
     createdByUserId: text("created_by_user_id").references(() => user.id, {
       onDelete: "set null",
