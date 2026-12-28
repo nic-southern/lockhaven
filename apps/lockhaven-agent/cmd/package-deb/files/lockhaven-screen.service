@@ -1,0 +1,14 @@
+[Unit]
+Description=Lockhaven screen sharing
+After=wg-quick@lockhaven.service display-manager.service
+ConditionPathExists=/var/lib/lockhaven/screen-password
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/lockhaven-agent share-screen
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

@@ -1,7 +1,7 @@
 import { hostnamesMatch } from "./domain"
 import { isTrustedAttachSerial, normalizeSerial } from "./assets"
 
-function serialsMatch(
+export function serialsMatch(
   expected: string | null | undefined,
   reported: string | null | undefined
 ) {

@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/agent"
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/screen"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/service"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version"
 )
@@ -25,6 +26,8 @@ Usage:
   lockhaven-agent enroll --token <token> --base-url <url>
   lockhaven-agent attach --token <token> --base-url <url>
   lockhaven-agent install [--token <token> --base-url <url>]
+  lockhaven-agent install --base-url <url>   (shows a code to approve)
+  lockhaven-agent status [--watch]
   lockhaven-agent check-in
   lockhaven-agent run
   lockhaven-agent install-service
@@ -135,6 +138,10 @@ func run(args []string) error {
 		}
 		agent.RunLoop(nil, nil)
 		return nil
+	case "status":
+		return agent.ShowStatus(os.Stdout, rest)
+	case "share-screen":
+		return screen.Run()
 	case "accept-ssh-keys":
 		if err := agent.AcceptNewSSHKeys(); err != nil {
 			return fmt.Errorf("This device is not enrolled yet.")

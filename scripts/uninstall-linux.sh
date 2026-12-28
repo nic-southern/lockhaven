@@ -54,6 +54,15 @@ remove_ssh_authorized_key() {
   fi
 }
 
+if command -v dpkg-query >/dev/null 2>&1 &&
+  dpkg-query -W lockhaven-agent >/dev/null 2>&1; then
+  remove_ssh_authorized_key
+  DEBIAN_FRONTEND=noninteractive dpkg --purge lockhaven-agent
+  echo "Uninstall complete."
+  echo "Revoke the device in the Console if it should no longer appear there."
+  exit 0
+fi
+
 echo "Removing ${tunnel_name} tunnel..."
 
 if command -v systemctl >/dev/null 2>&1; then

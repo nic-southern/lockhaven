@@ -5,6 +5,7 @@ import { and, ne } from "drizzle-orm"
 import {
   adminVpnProfiles,
   auditEvents,
+  deviceJoinRequests,
   devices,
   enrollmentTokens,
   eq,
@@ -31,6 +32,7 @@ import {
   enrollmentIntentFromMatch,
   enrollmentRequestSchema,
   enrollmentResponseSchema,
+  joinCoversEnrollment,
   severityForEvent,
   shouldAdoptHardwareSerial,
 } from "@nms/shared"
@@ -186,6 +188,7 @@ type EnrollmentRejection = {
     | "revoked"
     | "out_of_scope"
     | "wireguard_key_in_use"
+    | "approval_mismatch"
   organizationId?: string | null
   siteId?: string | null
   tokenId?: string | null
@@ -350,6 +353,23 @@ async function syncEnrollmentServices(
   }
 }
 
+async function recordTokenUse(
+  tx: TransactionClient,
+  token: typeof enrollmentTokens.$inferSelect,
+  deviceId: string
+) {
+  await tx
+    .update(enrollmentTokens)
+    .set({ uses: token.uses + 1 })
+    .where(eq(enrollmentTokens.id, token.id))
+  if (token.joinRequestId) {
+    await tx
+      .update(deviceJoinRequests)
+      .set({ deviceId })
+      .where(eq(deviceJoinRequests.id, token.joinRequestId))
+  }
+}
+
 async function recordEnrollmentFailure(
   request: Request,
   rejection: EnrollmentRejection,
@@ -483,6 +503,27 @@ export async function POST(request: Request) {
       return null
     }
 
+    // Whoever approved a join saw one device and what it replaces. Anything
+    // else needs a new approval.
+    const [join] = token.joinRequestId
+      ? await tx
+          .select()
+          .from(deviceJoinRequests)
+          .where(eq(deviceJoinRequests.id, token.joinRequestId))
+      : []
+    if (
+      token.joinRequestId &&
+      !joinCoversEnrollment(join, {
+        hostname: input.hostname,
+        serialNumber: input.serial_number,
+        osFamily: input.os_family,
+        deviceId: intent.action === "reenroll" ? intent.deviceId : null,
+      })
+    ) {
+      rejection = { reason: "approval_mismatch", ...tokenScope }
+      return null
+    }
+
     async function loadRoutePolicyRoutes(routePolicyId: string | null) {
       if (!routePolicyId) return [] as string[]
       return (
@@ -499,7 +540,7 @@ export async function POST(request: Request) {
     let sshPrivateKey: string | null = null
     // Hosts that enroll for certificate logins never receive the shared key.
     const certificateLogin =
-      organization.sshCertificateEnrollment &&
+      (organization.sshCertificateEnrollment || Boolean(join)) &&
       input.os_family.toLowerCase() === "linux"
     if (requestsSsh && !certificateLogin && env.remoteCredentialsKey) {
       const resolved = await resolveEnrollmentSsh(
@@ -613,10 +654,7 @@ export async function POST(request: Request) {
         env.remoteCredentialsKey
       )
 
-      await tx
-        .update(enrollmentTokens)
-        .set({ uses: token.uses + 1 })
-        .where(eq(enrollmentTokens.id, token.id))
+      await recordTokenUse(tx, token, device.id)
 
       await tx.insert(auditEvents).values({
         organizationId: token.organizationId,
@@ -667,7 +705,7 @@ export async function POST(request: Request) {
         organizationId: token.organizationId,
         siteId: token.siteId ?? null,
         hostname: input.hostname,
-        displayName: input.hostname,
+        displayName: join?.displayName ?? input.hostname,
         osFamily: input.os_family,
         osVersion: input.os_version,
         architecture: input.architecture,
@@ -697,10 +735,7 @@ export async function POST(request: Request) {
       env.remoteCredentialsKey
     )
 
-    await tx
-      .update(enrollmentTokens)
-      .set({ uses: token.uses + 1 })
-      .where(eq(enrollmentTokens.id, token.id))
+    await recordTokenUse(tx, token, device.id)
 
     await tx.insert(auditEvents).values({
       organizationId: token.organizationId,
@@ -744,6 +779,15 @@ export async function POST(request: Request) {
     if (isEnrollmentConflictReason(failed.reason)) {
       const conflict = enrollmentConflictResponse(failed.reason)
       return Response.json(conflict.body, { status: conflict.status })
+    }
+    if (failed.reason === "approval_mismatch") {
+      return Response.json(
+        {
+          error: "This device changed after it was approved.",
+          code: failed.reason,
+        },
+        { status: 409 }
+      )
     }
     return Response.json(
       { error: "Enrollment token not found" },

@@ -18,6 +18,8 @@ import {
  */
 export const rateLimitPolicies = {
   enrollPerAddress: { capacity: 10, refillPerSecond: 10 / 60 },
+  joinPerAddress: { capacity: 20, refillPerSecond: 10 / 60 },
+  joinStatusPerAddress: { capacity: 120, refillPerSecond: 2 },
   checkInPerDevice: { capacity: 12, refillPerSecond: 6 / 60 },
   checkInPerAddress: { capacity: 240, refillPerSecond: 120 / 60 },
   signInPerAddress: { capacity: 10, refillPerSecond: 5 / 60 },

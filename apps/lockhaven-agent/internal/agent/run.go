@@ -29,9 +29,18 @@ func RunLoop(stop <-chan struct{}, logf func(string)) {
 		logf = func(msg string) { fmt.Fprintln(os.Stderr, msg) }
 	}
 	tick := func() {
-		if _, err := CheckIn(nil); err != nil {
+		_, err := CheckIn(nil)
+		if err != nil {
 			logf(err.Error())
 		}
+		publishCheckIn(err)
+	}
+	if _, _, err := config.Load(); err != nil {
+		if !joinUntilEnrolled(stop, logf) {
+			return
+		}
+		// The first check-in sets up SSH; the second reports how that went.
+		tick()
 	}
 	tick()
 	timer := time.NewTicker(CheckInInterval())
@@ -47,7 +56,7 @@ func RunLoop(stop <-chan struct{}, logf func(string)) {
 }
 
 func MustBeEnrolled() error {
-	if _, _, err := config.Load(); err != nil {
+	if _, _, err := config.Load(); err != nil && HubURL() == "" {
 		return fmt.Errorf("This device is not enrolled yet.")
 	}
 	return nil

@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+# Removing keeps this computer's place in Lockhaven; purging gives it up.
+if [ "$1" = purge ]; then
+  systemctl disable --now wg-quick@lockhaven.service >/dev/null 2>&1 || true
+  rm -f /etc/wireguard/lockhaven.conf /etc/wireguard/lockhaven.conf.replaced
+  rm -f /etc/ssh/sshd_config.d/50-lockhaven-certificates.conf
+  rm -rf /etc/ssh/lockhaven /var/lib/lockhaven /run/lockhaven
+  systemctl try-reload-or-restart ssh.service >/dev/null 2>&1 || true
+fi

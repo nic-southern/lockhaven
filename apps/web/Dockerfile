@@ -19,6 +19,9 @@ RUN --mount=type=secret,id=agent_release_key set -eu; \
       -o "$bin" ./cmd/lockhaven-agent; \
     sha256sum "$bin" | awk '{print $1}' > "$bin.sha256"; \
     if [ -n "$public_key" ]; then sign-release sign "$target" "$version" "$bin" > "$bin.sig"; fi; \
+  done; \
+  for arch in amd64 arm64; do \
+    go run ./cmd/package-deb "$arch" "$version" "/out/lockhaven-agent-linux-$arch" "/out/lockhaven-agent-$arch.deb.in"; \
   done
 
 FROM node:22-alpine AS base
