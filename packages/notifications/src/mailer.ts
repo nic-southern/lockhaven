@@ -1,5 +1,5 @@
 import { Resend } from "resend"
-import nodemailer from "nodemailer"
+import nodemailer, { type Transporter } from "nodemailer"
 
 export type MailAddress = string | string[]
 
@@ -53,7 +53,7 @@ export class ResendMailer implements Mailer {
 }
 
 export class SmtpMailer implements Mailer {
-  private readonly transport: nodemailer.Transporter
+  private readonly transport: Transporter
 
   constructor(smtpUrl: string) {
     this.transport = nodemailer.createTransport(smtpUrl)
