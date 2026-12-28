@@ -272,9 +272,38 @@ export function sameUserPeerDestinationIps(
   return destinations
 }
 
+/** One port on one device, open to one tunnel until `expiresAt`. */
+export type FirewallSession = {
+  sourceIp: string
+  destinationIp: string
+  port: number
+  expiresAt: Date
+}
+
+/** The firewall holds each opening once, so overlapping sessions merge. */
+function sessionArguments(sessions: FirewallSession[]) {
+  const expiries = new Map<string, number>()
+  for (const session of sessions) {
+    const key = `${normalizeVpnIpv4(session.sourceIp)}=${normalizeVpnIpv4(session.destinationIp)}:${session.port}`
+    const expiry = Math.floor(session.expiresAt.getTime() / 1000)
+    expiries.set(key, Math.max(expiry, expiries.get(key) ?? 0))
+  }
+  return [...expiries]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .flatMap(([key, expiry]) => ["--session", `${key}@${expiry}`])
+}
+
+/**
+ * `adminForwards` open every port on a device without a session, and each new
+ * connection through one is logged as unprovisioned. `peerForwards` connect a
+ * person's own tunnels to each other. `sessions` carry absolute end times, so
+ * applying the same command again never lengthens one.
+ */
 export function buildSyncFirewallCommand(args: {
   allowedRoutes: string[]
   adminForwards?: AdminForwardRule[]
+  peerForwards?: AdminForwardRule[]
+  sessions?: FirewallSession[]
   snatTo?: string
 }) {
   const command = [
@@ -283,19 +312,26 @@ export function buildSyncFirewallCommand(args: {
     args.allowedRoutes.join(", "),
   ]
 
-  for (const forward of args.adminForwards ?? []) {
-    const destinations = normalizeIpList(
-      forward.destinationIps.map(ensureHostRoute)
-    )
-    if (destinations.length === 0) {
-      continue
-    }
+  for (const [flag, forwards] of [
+    ["--admin-forward", args.adminForwards ?? []],
+    ["--peer-forward", args.peerForwards ?? []],
+  ] as const) {
+    for (const forward of forwards) {
+      const destinations = normalizeIpList(
+        forward.destinationIps.map(ensureHostRoute)
+      )
+      if (destinations.length === 0) {
+        continue
+      }
 
-    command.push(
-      "--admin-forward",
-      `${normalizeVpnIpv4(forward.sourceIp)}=${destinations.join(",")}`
-    )
+      command.push(
+        flag,
+        `${normalizeVpnIpv4(forward.sourceIp)}=${destinations.join(",")}`
+      )
+    }
   }
+
+  command.push(...sessionArguments(args.sessions ?? []))
 
   if (args.snatTo) {
     command.push("--snat-to", normalizeVpnIpv4(args.snatTo))

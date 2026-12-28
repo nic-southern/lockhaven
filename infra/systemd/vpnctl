@@ -36,6 +36,9 @@ case "$cmd" in
     allowed_routes=""
     snat_to=""
     admin_forwards=""
+    peer_forwards=""
+    session_elements=""
+    now="$(date +%s)"
     shift
     while [ "${1:-}" != "" ]; do
       case "$1" in
@@ -46,6 +49,39 @@ case "$cmd" in
             admin_forwards="${admin_forwards} ${2:-}"
           else
             admin_forwards="${2:-}"
+          fi
+          shift 2
+          ;;
+        --peer-forward)
+          peer_forwards="${peer_forwards:+${peer_forwards} }${2:-}"
+          shift 2
+          ;;
+        --session)
+          # source=destination:port@end, with the end in epoch seconds. The
+          # time left is worked out here on every sync, so a sync never
+          # lengthens a session and the kernel closes it on time by itself.
+          session="${2:-}"
+          source_ip="${session%%=*}"
+          rest="${session#*=}"
+          destination_ip="${rest%%:*}"
+          rest="${rest#*:}"
+          port="${rest%%@*}"
+          ends_at="${rest#*@}"
+          case "$source_ip" in
+            "" | *[!0-9.]*) echo "invalid session" >&2; exit 1 ;;
+          esac
+          case "$destination_ip" in
+            "" | *[!0-9.]*) echo "invalid session" >&2; exit 1 ;;
+          esac
+          case "$port" in
+            "" | *[!0-9]*) echo "invalid session" >&2; exit 1 ;;
+          esac
+          case "$ends_at" in
+            "" | *[!0-9]*) echo "invalid session" >&2; exit 1 ;;
+          esac
+          remaining=$((ends_at - now))
+          if [ "$remaining" -gt 0 ]; then
+            session_elements="${session_elements:+${session_elements}, }${source_ip} . ${destination_ip} . ${port} timeout ${remaining}s"
           fi
           shift 2
           ;;
@@ -64,7 +100,21 @@ case "$cmd" in
     log_in_accept="log prefix \"lockhaven-flow-in-accept \" group ${flow_group} counter"
     log_in_drop="log prefix \"lockhaven-flow-in-drop \" group ${flow_group} counter"
     log_fwd_accept="log prefix \"lockhaven-flow-fwd-accept \" group ${flow_group} counter"
+    log_fwd_session="log prefix \"lockhaven-flow-fwd-accept-session \" group ${flow_group} counter"
+    log_fwd_nosession="log prefix \"lockhaven-flow-fwd-accept-nosession \" group ${flow_group} counter"
     log_fwd_drop="log prefix \"lockhaven-flow-fwd-drop \" group ${flow_group} counter"
+
+    # Prints accept rules for a list of source=destination,destination pairs.
+    print_forwards() {
+      for forward in $1; do
+        source_ip="${forward%%=*}"
+        destinations="${forward#*=}"
+        if [ -n "$source_ip" ] && [ -n "$destinations" ] && [ "$source_ip" != "$forward" ]; then
+          printf '    ip saddr %s ip daddr { %s } ct state new %s accept\n' "$source_ip" "$destinations" "$2"
+          printf '    ip saddr %s ip daddr { %s } accept\n' "$source_ip" "$destinations"
+        fi
+      done
+    }
 
     # Both tables are replaced in one nft transaction: traffic never sees a
     # hub without rules, and a load that fails leaves the previous rules in
@@ -97,25 +147,47 @@ EOF
     iifname "br-*" tcp dport 4822 accept
   }
 
+  set sessions {
+    type ipv4_addr . ipv4_addr . inet_service
+    flags timeout
+EOF
+      if [ -n "$session_elements" ]; then
+        printf '    elements = { %s }\n' "$session_elements"
+      fi
+      cat <<'EOF'
+  }
+
+  # Traffic between two tunnels. Established connections are not accepted
+  # wholesale: the side that opened one is checked on every packet, so ending
+  # access also stops what is already open. Replies follow their connection.
+  chain tunnels {
+    ct direction reply ct state established accept
+    ct state related accept
+EOF
+      printf '    ip saddr . ip daddr . tcp dport @sessions ct state new %s accept\n' "$log_fwd_session"
+      printf '    ip saddr . ip daddr . tcp dport @sessions accept\n'
+      print_forwards "$peer_forwards" "$log_fwd_accept"
+      # Standing access, logged so it is clear what still relies on it.
+      print_forwards "$admin_forwards" "$log_fwd_nosession"
+      if [ -n "$allowed_routes" ]; then
+        printf '    ip daddr { %s } ct state new %s accept\n' "$allowed_routes" "$log_fwd_accept"
+        printf '    ip daddr { %s } accept\n' "$allowed_routes"
+      fi
+      printf '    ct state new %s drop\n' "$log_fwd_drop"
+      cat <<'EOF'
+    drop
+  }
+
   chain forward {
     type filter hook forward priority 0;
     policy accept;
 
+    iifname "wg0" oifname "wg0" goto tunnels
     ct state established,related accept
 EOF
       if [ -n "$allowed_routes" ]; then
         printf '    iifname "wg0" ip daddr { %s } ct state new %s accept\n' "$allowed_routes" "$log_fwd_accept"
         printf '    iifname "wg0" ip daddr { %s } accept\n' "$allowed_routes"
-      fi
-      if [ -n "$admin_forwards" ]; then
-        for forward in $admin_forwards; do
-          source_ip="${forward%%=*}"
-          destinations="${forward#*=}"
-          if [ -n "$source_ip" ] && [ -n "$destinations" ] && [ "$source_ip" != "$forward" ]; then
-            printf '    iifname "wg0" ip saddr %s ip daddr { %s } ct state new %s accept\n' "$source_ip" "$destinations" "$log_fwd_accept"
-            printf '    iifname "wg0" ip saddr %s ip daddr { %s } accept\n' "$source_ip" "$destinations"
-          fi
-        done
       fi
       printf '    iifname "wg0" ct state new %s drop\n' "$log_fwd_drop"
       printf '    iifname "wg0" drop\n'
@@ -152,13 +224,6 @@ EOF
     } >"$tmp_file"
 
     nft -f "$tmp_file"
-
-    # Docker sets iptables FORWARD policy to DROP. Accept WireGuard
-    # hairpin traffic so admin→device forwards (and SNAT) can work.
-    if command -v iptables >/dev/null 2>&1; then
-      iptables -C DOCKER-USER -i wg0 -o wg0 -j ACCEPT 2>/dev/null \
-        || iptables -I DOCKER-USER 1 -i wg0 -o wg0 -j ACCEPT
-    fi
     ;;
   *)
     echo "usage: vpnctl {add-peer|remove-peer|show-status|sync-firewall}" >&2

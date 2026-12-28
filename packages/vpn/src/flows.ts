@@ -28,12 +28,14 @@ export type FlowRecord = {
   dstPort: number | null
   protocol: ConnectionProtocol
   bytes: number
+  /** Whether a timed session covered an admin connection; null if unrelated. */
+  provisioned: boolean | null
   inInterface: string | null
   outInterface: string | null
 }
 
 const PREFIX_PATTERN = new RegExp(
-  `^${FLOW_LOG_PREFIX}-(in|fwd)-(accept|drop)\\b`
+  `^${FLOW_LOG_PREFIX}-(in|fwd)-(accept|drop)(?:-(session|nosession))?$`
 )
 
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/
@@ -148,6 +150,7 @@ export function parseFlowLine(line: string): FlowRecord | null {
         : null,
     protocol,
     bytes: Math.max(0, asNumber(pick(record, ["raw.pktlen", "bytes"])) ?? 0),
+    provisioned: match[3] ? match[3] === "session" : null,
     inInterface: stringOrNull(pick(record, ["oob.in"])),
     outInterface: stringOrNull(pick(record, ["oob.out"])),
   }

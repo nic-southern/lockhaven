@@ -291,6 +291,7 @@ async function exportConnectionEvents(
         dstIp: sql<string>`host(${connectionEvents.dstIp})`,
         dstPort: connectionEvents.dstPort,
         bytes: connectionEvents.bytes,
+        provisioned: connectionEvents.provisioned,
       })
       .from(connectionEvents)
       .leftJoin(

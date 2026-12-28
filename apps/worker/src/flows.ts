@@ -218,6 +218,7 @@ function toInsert(
     dstIp: record.dstIp,
     dstPort: record.dstPort,
     bytes: record.bytes,
+    provisioned: record.provisioned,
   }
 }
 

@@ -343,6 +343,7 @@ export type ConnectionEventExportRow = {
   dstIp: string
   dstPort: number | null
   bytes: number
+  provisioned: boolean | null
 }
 
 export function connectionEventToLogRecord(
@@ -368,6 +369,7 @@ export function connectionEventToLogRecord(
       "lockhaven.admin_profile.id": row.adminProfileId,
       "lockhaven.flow.direction": row.direction,
       "lockhaven.flow.verdict": row.verdict,
+      "lockhaven.flow.provisioned": row.provisioned,
       "network.transport": row.protocol,
       "source.address": row.srcIp,
       "destination.address": row.dstIp,

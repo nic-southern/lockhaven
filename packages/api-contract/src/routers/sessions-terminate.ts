@@ -6,6 +6,7 @@ import { devices, managementServices, remoteSessions } from "@nms/db"
 import { BROWSER_CONNECTION_METHOD } from "@nms/shared"
 
 import { assertAuthorized, requireActor } from "../access"
+import { endAccessSession } from "../access-sessions"
 import { writeAuditEvent } from "../audit"
 import { permissionForServiceType, type RemoteServiceType } from "../helpers"
 import { getRemoteAccessProvider } from "../remote-session-provider"
@@ -85,6 +86,11 @@ export const sessionsTerminate = permissionProcedure("device:view")
       typeof gatewaySessionId === "string"
     ) {
       await getRemoteAccessProvider().closeSession(gatewaySessionId)
+    }
+
+    const accessSessionGroupId = row.session.auditMetadata.accessSessionGroupId
+    if (typeof accessSessionGroupId === "string") {
+      await endAccessSession(ctx, { groupId: accessSessionGroupId })
     }
 
     const now = new Date()

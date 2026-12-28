@@ -351,6 +351,13 @@
       "when": 1784100000000,
       "tag": "0059_log_export_connectors",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1784200000000,
+      "tag": "0060_access_sessions",
+      "breakpoints": true
     }
   ]
 }

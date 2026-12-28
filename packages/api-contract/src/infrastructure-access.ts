@@ -12,6 +12,8 @@ import {
 } from "@nms/shared"
 
 import { requireActor } from "./access"
+import { announceAccessChange } from "./access-changes"
+import { endAccessSessionsFor } from "./access-sessions"
 import { writeAuditEvent, writeAuditEvents } from "./audit"
 import type { ApiContext } from "./context"
 
@@ -82,6 +84,14 @@ export async function setDeviceInfrastructure(
       previous: device.infrastructure,
     },
   })
+
+  // Sessions started under the previous rules do not carry over.
+  await endAccessSessionsFor(
+    ctx,
+    { deviceId: device.id },
+    "infrastructure_changed",
+    now
+  )
 
   if (!infrastructure) {
     const revoked = await ctx.db
@@ -199,6 +209,7 @@ export async function requestDeviceInfrastructureAccess(
     },
   ])
 
+  await announceAccessChange()
   return created
 }
 
@@ -259,6 +270,13 @@ export async function revokeDeviceInfrastructureAccess(
     })
   }
 
+  await endAccessSessionsFor(
+    ctx,
+    { deviceId: device.id, userId: actor.id },
+    "access_ended",
+    now
+  )
+  await announceAccessChange()
   return { revoked: revoked.length }
 }
 
