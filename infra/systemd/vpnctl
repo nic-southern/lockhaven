@@ -54,21 +54,7 @@ case "$cmd" in
     done
 
     tmp_file="$(mktemp)"
-    {
-      cat <<'EOF'
-delete table inet lockhaven_filter
-EOF
-    } >"$tmp_file"
-
-    nft -f "$tmp_file" 2>/dev/null || true
-
-    {
-      cat <<'EOF'
-delete table ip lockhaven_nat
-EOF
-    } >"$tmp_file"
-
-    nft -f "$tmp_file" 2>/dev/null || true
+    trap 'rm -f "$tmp_file"' EXIT
 
     # New connections arriving over wg0 are logged to NFLOG group 1 with a
     # prefix that names the chain and verdict; ulogd2 turns those into the
@@ -80,8 +66,16 @@ EOF
     log_fwd_accept="log prefix \"lockhaven-flow-fwd-accept \" group ${flow_group} counter"
     log_fwd_drop="log prefix \"lockhaven-flow-fwd-drop \" group ${flow_group} counter"
 
+    # Both tables are replaced in one nft transaction: traffic never sees a
+    # hub without rules, and a load that fails leaves the previous rules in
+    # place. Declaring a table before deleting it keeps the delete valid on a
+    # host that has never been synced.
     {
       cat <<'EOF'
+table inet lockhaven_filter
+delete table inet lockhaven_filter
+table ip lockhaven_nat
+delete table ip lockhaven_nat
 table inet lockhaven_filter {
   chain input {
     type filter hook input priority 0;
@@ -134,13 +128,9 @@ EOF
   }
 }
 EOF
-    } >"$tmp_file"
 
-    nft -f "$tmp_file"
-
-    # WireGuard listens on 51820 only. Redirect UDP 8443 so sites whose ISP
-    # blocks 51820 can still reach Hub. TCP 443 stays Console HTTPS.
-    {
+      # WireGuard listens on 51820 only. Redirect UDP 8443 so sites whose ISP
+      # blocks 51820 can still reach Hub. TCP 443 stays Console HTTPS.
       cat <<EOF
 table ip lockhaven_nat {
   chain prerouting {
@@ -160,6 +150,7 @@ EOF
       fi
       printf '}\n'
     } >"$tmp_file"
+
     nft -f "$tmp_file"
 
     # Docker sets iptables FORWARD policy to DROP. Accept WireGuard
@@ -168,8 +159,6 @@ EOF
       iptables -C DOCKER-USER -i wg0 -o wg0 -j ACCEPT 2>/dev/null \
         || iptables -I DOCKER-USER 1 -i wg0 -o wg0 -j ACCEPT
     fi
-
-    rm -f "$tmp_file"
     ;;
   *)
     echo "usage: vpnctl {add-peer|remove-peer|show-status|sync-firewall}" >&2

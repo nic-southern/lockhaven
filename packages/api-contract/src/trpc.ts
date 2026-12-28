@@ -11,21 +11,21 @@ const t = initTRPC.context<ApiContext>().create()
  * a temporary password and enrolled two-step verification, the API is closed
  * to them as well. The setup flow itself only uses the auth routes.
  */
-function assertSecuritySetupComplete(actor: NonNullable<ApiContext["actor"]>) {
+export function securitySetupComplete(
+  actor: NonNullable<ApiContext["actor"]>
+): boolean {
   const security = actor.security
   if (!security) {
-    return
+    return true
   }
   if (security.mustChangePassword) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "Finish setting up your account security to continue.",
-    })
+    return false
   }
-  if (security.ssoMfaTrusted) {
-    return
-  }
-  if (!security.twoFactorEnabled) {
+  return Boolean(security.ssoMfaTrusted || security.twoFactorEnabled)
+}
+
+function assertSecuritySetupComplete(actor: NonNullable<ApiContext["actor"]>) {
+  if (!securitySetupComplete(actor)) {
     throw new TRPCError({
       code: "FORBIDDEN",
       message: "Finish setting up your account security to continue.",

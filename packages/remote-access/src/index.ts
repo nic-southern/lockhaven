@@ -10,7 +10,7 @@ import {
   type KeyObject,
 } from "node:crypto"
 
-import { Pool } from "pg"
+import { Pool, type PoolClient } from "pg"
 import { z } from "zod"
 
 import type { ServiceType } from "@nms/shared"
@@ -45,6 +45,13 @@ export type RemoteAccessSessionActivity = {
 }
 
 export interface RemoteAccessProvider {
+  /**
+   * Removes stored credentials and access from connections that no longer
+   * belong to an open session. `isOpen` receives connection names.
+   */
+  retireStaleConnections(
+    isOpen: (sessionId: string) => boolean
+  ): Promise<string[]>
   createSession(
     request: RemoteAccessSessionRequest
   ): Promise<RemoteAccessSession>
@@ -172,6 +179,18 @@ export function buildGuacamoleClientUrl(baseUrl: string, connectionId: number) {
   ).toString()
 }
 
+const GATEWAY_IDENTITY_PREFIX = "lockhaven-user-"
+const MANAGED_CONNECTION_PREFIX = "nms-"
+const GATEWAY_DATA_SOURCE = "postgresql"
+
+/**
+ * Gateway login that stands for one Console user. It is never an admin. The
+ * gateway lowercases forwarded names, so the stored name must match that.
+ */
+export function gatewayIdentityForUser(userId: string) {
+  return `${GATEWAY_IDENTITY_PREFIX}${userId}`.toLowerCase()
+}
+
 function ensureTrailingSlash(value: string) {
   return value.endsWith("/") ? value : `${value}/`
 }
@@ -227,6 +246,7 @@ function buildGuacamoleDrivePath(connectionName: string) {
 }
 
 type UpsertConnectionInput = {
+  userId: string
   connectionName: string
   protocol: ServiceType
   hostname: string
@@ -238,8 +258,138 @@ type UpsertConnectionInput = {
   recordingName?: string | null
 }
 
+/**
+ * Creates the user's gateway login if needed and returns its entity id. The
+ * password hash is random bytes, so the login only works through the
+ * Console's forwarded identity.
+ */
+async function ensureGatewayIdentity(client: PoolClient, userId: string) {
+  const name = gatewayIdentityForUser(userId)
+  await client.query(
+    `
+      INSERT INTO guacamole_entity (name, type)
+      VALUES ($1, 'USER')
+      ON CONFLICT (type, name) DO NOTHING
+    `,
+    [name]
+  )
+  const result = await client.query<{ entity_id: number }>(
+    "SELECT entity_id FROM guacamole_entity WHERE name = $1 AND type = 'USER'",
+    [name]
+  )
+  const entityId = result.rows[0]?.entity_id
+  if (!entityId) {
+    throw new Error("Failed to create gateway identity")
+  }
+  await client.query(
+    `
+      INSERT INTO guacamole_user (entity_id, password_hash, password_salt, password_date)
+      VALUES ($1, $2, $3, now())
+      ON CONFLICT (entity_id) DO NOTHING
+    `,
+    [entityId, randomBytes(32), randomBytes(32)]
+  )
+  return entityId
+}
+
+async function grantConnectionRead(
+  client: PoolClient,
+  entityId: number,
+  connectionId: number
+) {
+  await client.query(
+    `
+      INSERT INTO guacamole_connection_permission (entity_id, connection_id, permission)
+      VALUES ($1, $2, 'READ')
+      ON CONFLICT DO NOTHING
+    `,
+    [entityId, connectionId]
+  )
+}
+
+/**
+ * Drops everything a connection needs to be opened. History is kept. The
+ * protocol is replaced because one without a hostname would fall back to the
+ * gateway's own host.
+ */
+async function retireConnection(client: PoolClient, connectionId: number) {
+  await client.query(
+    "UPDATE guacamole_connection SET protocol = 'retired' WHERE connection_id = $1",
+    [connectionId]
+  )
+  await client.query(
+    "DELETE FROM guacamole_connection_permission WHERE connection_id = $1",
+    [connectionId]
+  )
+  await client.query(
+    "DELETE FROM guacamole_connection_parameter WHERE connection_id = $1",
+    [connectionId]
+  )
+}
+
 class GuacamoleConnectionStore {
   constructor(private readonly pool: Pool) {}
+
+  private async transaction<T>(run: (client: PoolClient) => Promise<T>) {
+    const client = await this.pool.connect()
+    try {
+      await client.query("BEGIN")
+      const result = await run(client)
+      await client.query("COMMIT")
+      return result
+    } catch (error) {
+      await client.query("ROLLBACK")
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async retire(connectionId: number) {
+    await this.transaction((client) => retireConnection(client, connectionId))
+  }
+
+  /** Managed connections that still hold parameters such as credentials. */
+  async liveConnections() {
+    const result = await this.pool.query<{
+      connection_id: number
+      connection_name: string
+    }>(
+      `
+        SELECT c.connection_id, c.connection_name
+        FROM guacamole_connection c
+        WHERE starts_with(c.connection_name, $1)
+          AND EXISTS (
+            SELECT 1 FROM guacamole_connection_parameter p
+            WHERE p.connection_id = c.connection_id
+          )
+      `,
+      [MANAGED_CONNECTION_PREFIX]
+    )
+    return result.rows
+  }
+
+  /**
+   * Lets a user replay one finished session. The connection is retired first
+   * so the grant can never be used to open it.
+   */
+  async grantPlayback(connectionId: number, userId: string) {
+    await this.transaction(async (client) => {
+      await retireConnection(client, connectionId)
+      const entityId = await ensureGatewayIdentity(client, userId)
+      await grantConnectionRead(client, entityId, connectionId)
+      await client.query(
+        `
+          INSERT INTO guacamole_user_permission (entity_id, affected_user_id, permission)
+          SELECT DISTINCT $1::integer, h.user_id, 'READ'::guacamole_object_permission_type
+          FROM guacamole_connection_history h
+          WHERE h.connection_id = $2 AND h.user_id IS NOT NULL
+          ON CONFLICT DO NOTHING
+        `,
+        [entityId, connectionId]
+      )
+    })
+  }
 
   async upsertConnection(input: UpsertConnectionInput) {
     const client = await this.pool.connect()
@@ -399,6 +549,9 @@ class GuacamoleConnectionStore {
         )
       }
 
+      const entityId = await ensureGatewayIdentity(client, input.userId)
+      await grantConnectionRead(client, entityId, connectionId)
+
       await client.query("COMMIT")
 
       return connectionId
@@ -428,8 +581,8 @@ class GuacamoleConnectionStore {
           MIN(h.start_date) AS first_start,
           MAX(h.end_date) AS last_end,
           COUNT(*) FILTER (WHERE h.end_date IS NULL) AS open_count
-        FROM [REDACTED]_connection c
-        LEFT JOIN [REDACTED]_connection_history h ON h.connection_id = c.connection_id
+        FROM guacamole_connection c
+        LEFT JOIN guacamole_connection_history h ON h.connection_id = c.connection_id
         WHERE c.connection_name = ANY($1::text[])
         GROUP BY c.connection_name
       `,
@@ -525,6 +678,7 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
     const connectionName = `nms-${request.deviceId}-${request.serviceId}-${launchId}`
     const recordingRoot = sessionRecordingRootFromEnv() // pragma: allowlist secret
     const connectionId = await this.store.upsertConnection({
+      userId: request.adminUserId,
       connectionName,
       protocol: request.serviceType,
       hostname: request.hostname,
@@ -548,6 +702,9 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
       return
     }
 
+    // Close the door first so the session cannot be reopened while it ends.
+    await this.store.retire(connectionId)
+
     const apiBase = this.config.apiUrl ?? this.config.baseUrl
     const adminUser = this.config.adminUser ?? "guacadmin"
     const tokensUrl = new URL("api/tokens", ensureTrailingSlash(apiBase))
@@ -567,10 +724,11 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
 
     const tokenPayload = (await tokenResponse.json()) as {
       authToken?: string
-      dataSource?: string
     }
     const authToken = tokenPayload.authToken
-    const dataSource = tokenPayload.dataSource ?? "postgresql"
+    // The token response names the provider that signed the caller in, which
+    // is not where connections live.
+    const dataSource = GATEWAY_DATA_SOURCE
 
     if (!authToken) {
       throw new Error("Session gateway did not return an admin token")
@@ -616,6 +774,40 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
         () => undefined
       )
     }
+  }
+
+  /**
+   * Launching writes the gateway connection moments before the session
+   * record, so a connection is only retired once it has looked stale on two
+   * passes in a row.
+   */
+  private staleCandidates = new Set<number>()
+
+  async retireStaleConnections(isOpen: (sessionId: string) => boolean) {
+    const stale = (await this.store.liveConnections()).filter(
+      (row) => !isOpen(row.connection_name)
+    )
+    const retired: string[] = []
+    const next = new Set<number>()
+    for (const row of stale) {
+      if (!this.staleCandidates.has(row.connection_id)) {
+        next.add(row.connection_id)
+        continue
+      }
+      await this.store.retire(row.connection_id)
+      retired.push(row.connection_name)
+    }
+    this.staleCandidates = next
+    return retired
+  }
+
+  /** Allows one user to replay a finished session. */
+  async grantPlayback(connectionName: string, userId: string) {
+    const connectionId = await this.store.connectionIdByName(connectionName)
+    if (connectionId == null) {
+      return
+    }
+    await this.store.grantPlayback(connectionId, userId)
   }
 
   async getSessionActivity(sessionIds: string[]) {

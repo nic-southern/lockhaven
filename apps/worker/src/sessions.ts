@@ -31,6 +31,9 @@ export const SESSION_LAUNCH_WINDOW_MS = 15 * 60 * 1000
  */
 export const NATIVE_SESSION_WINDOW_MS = 15 * 60 * 1000
 
+/** A dropped browser session can be resumed for this long before it ends. */
+export const SESSION_RECONNECT_GRACE_MS = 2 * 60 * 1000
+
 const GATEWAY_SESSION_ID_KEY = `${BROWSER_CONNECTION_METHOD}SessionId`
 
 let cachedProvider: RemoteAccessProvider | null | undefined
@@ -46,6 +49,8 @@ function gatewayProvider(): RemoteAccessProvider | null {
     guacamoleConfigSchema.parse({
       baseUrl: process.env.GUACAMOLE_BASE_URL ?? "http://127.0.0.1:8080/",
       databaseUrl,
+      apiUrl: process.env.GUACAMOLE_API_URL || undefined,
+      adminUser: process.env.GUACAMOLE_ADMIN_USER || undefined,
     })
   )
   return cachedProvider
@@ -161,6 +166,7 @@ async function markConnected(session: OpenSession, connectedAt: Date) {
  */
 export async function refreshRemoteSessions(now = new Date()) {
   const open = await loadOpenSessions()
+  await retireEndedConnections(open)
   if (open.length === 0) return { checked: 0, ended: 0 }
 
   const infrastructureDeviceIds = [
@@ -260,6 +266,12 @@ export async function refreshRemoteSessions(now = new Date()) {
     }
 
     if (record?.connectedAt && record.disconnectedAt) {
+      if (
+        now.getTime() - record.disconnectedAt.getTime() <
+        SESSION_RECONNECT_GRACE_MS
+      ) {
+        continue
+      }
       await endSession(session, {
         status: "ended",
         endedAt: record.disconnectedAt,
@@ -284,6 +296,27 @@ export async function refreshRemoteSessions(now = new Date()) {
   }
 
   return { checked: open.length, ended }
+}
+
+/** Stored credentials and access last only as long as the session record. */
+async function retireEndedConnections(open: OpenSession[]) {
+  const provider = gatewayProvider()
+  if (!provider) return
+  const openIds = new Set(
+    open.map((session) => session.auditMetadata[GATEWAY_SESSION_ID_KEY])
+  )
+  try {
+    const retired = await provider.retireStaleConnections((sessionId) =>
+      openIds.has(sessionId)
+    )
+    if (retired.length > 0) {
+      console.info("retired remote session connections", {
+        count: retired.length,
+      })
+    }
+  } catch (error) {
+    console.error("remote session cleanup failed", error)
+  }
 }
 
 async function loadInfrastructureGrants(deviceIds: string[]) {

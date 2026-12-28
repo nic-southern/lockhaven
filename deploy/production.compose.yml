@@ -89,6 +89,8 @@ services:
       POSTGRESQL_PASSWORD: ${GUACAMOLE_DB_PASSWORD}
       API_SESSION_TIMEOUT: ${GUACAMOLE_API_SESSION_TIMEOUT:-1440}
       RECORDING_SEARCH_PATH: /var/lib/guacamole/recordings # pragma: allowlist secret
+      # The Console decides who a request is before any other login is tried.
+      EXTENSION_PRIORITY: header,*
       HTTP_AUTH_ENABLED: "true"
       HTTP_AUTH_HEADER: X-Authenticated-User
       REMOTE_IP_VALVE_ENABLED: "true"
