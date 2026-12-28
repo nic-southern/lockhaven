@@ -2,6 +2,8 @@ import "package:flutter/services.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/screens/devices.dart";
+import "package:lockhaven_app/screens/open_dialog.dart";
+import "package:lockhaven_app/screens/other_session.dart";
 import "package:lockhaven_app/screens/session.dart";
 import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
@@ -17,9 +19,39 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _search = FocusNode();
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_followLink);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _followLink());
+  }
+
+  /// Shows what a link from the Console asked for. It never connects without
+  /// the person, because any website can open such a link.
+  Future<void> _followLink() async {
+    if (_asking || !mounted) return;
+    final state = widget.state;
+    final asked = state.takeAsked();
+    final problem = state.takeLinkProblem();
+    if (problem != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(problem)));
+    }
+    if (asked == null) return;
+    final (device, service) = asked;
+    if (state.openLink(device.id, service) != null) {
+      return state.show(device.id);
+    }
+    _asking = true;
+    await askToOpen(context, state, device, service, again: true);
+    _asking = false;
+  }
 
   @override
   void dispose() {
+    widget.state.removeListener(_followLink);
     _search.dispose();
     super.dispose();
   }
@@ -117,7 +149,25 @@ class _Sidebar extends StatelessWidget {
                       ),
                     ),
                   for (final device in state.openDevices)
-                    _open(device, colors, quiet),
+                    _open(device),
+                  if (state.otherSessions.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 24, 10, 6),
+                      child: Text(
+                        "Your other sessions",
+                        style: quiet?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  for (final session in state.otherSessions)
+                    _Item(
+                      picked: false,
+                      onTap: () => showOtherSession(context, state, session),
+                      child: _Row(
+                        title: sessionTitle(session),
+                        detail: session.service.toUpperCase(),
+                        left: session.expiresAt.difference(state.now),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -153,7 +203,7 @@ class _Sidebar extends StatelessWidget {
     );
   }
 
-  Widget _open(Device device, ColorScheme colors, TextStyle? quiet) {
+  Widget _open(Device device) {
     final links = state.linksFor(device.id);
     final live = links.where((link) => link.live && link.access != null);
     final left = live.isEmpty
@@ -162,31 +212,52 @@ class _Sidebar extends StatelessWidget {
     return _Item(
       picked: state.shown == device.id,
       onTap: () => state.show(device.id),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(device.name, overflow: TextOverflow.ellipsis),
-                Text(
-                  links.map((link) => link.service.label).join(" and "),
-                  style: quiet,
-                ),
-              ],
+      child: _Row(
+        title: device.name,
+        detail: links.map((link) => link.service.label).join(" and "),
+        left: left,
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.title, required this.detail, required this.left});
+
+  final String title;
+  final String detail;
+  final Duration? left;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final left = this.left;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, overflow: TextOverflow.ellipsis),
+              Text(
+                detail,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+        if (left != null)
+          Text(
+            clock(left),
+            style: TextStyle(
+              color: left.inMinutes < 5 ? colors.error : colors.primary,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          if (left != null)
-            Text(
-              clock(left),
-              style: TextStyle(
-                color: left.inMinutes < 5 ? colors.error : colors.primary,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-        ],
-      ),
+      ],
     );
   }
 }

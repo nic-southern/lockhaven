@@ -4,16 +4,18 @@ import "package:lockhaven_app/session.dart";
 import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Asks for the reason and time, then opens the session.
+/// Asks for the reason and time, then opens the session. With [again] the last
+/// reason is filled in, so Enter is enough.
 Future<void> askToOpen(
   BuildContext context,
   AppState state,
   Device device,
-  Service service,
-) =>
+  Service service, {
+  bool again = false,
+}) =>
     showDialog<void>(
       context: context,
-      builder: (_) => _OpenDialog(state, device, service),
+      builder: (_) => _OpenDialog(state, device, service, again),
     );
 
 String _length(int minutes) => minutes < 60
@@ -21,11 +23,12 @@ String _length(int minutes) => minutes < 60
     : "${minutes ~/ 60} hour${minutes == 60 ? "" : "s"}";
 
 class _OpenDialog extends StatefulWidget {
-  const _OpenDialog(this.state, this.device, this.service);
+  const _OpenDialog(this.state, this.device, this.service, this.again);
 
   final AppState state;
   final Device device;
   final Service service;
+  final bool again;
 
   @override
   State<_OpenDialog> createState() => _OpenDialogState();
@@ -39,8 +42,17 @@ class _OpenDialogState extends State<_OpenDialog> {
             .where((link) => link.live)
             .firstOrNull
             ?.reason ??
+        (widget.again ? widget.state.settings.reasons.firstOrNull : null) ??
         "",
   );
+  @override
+  void initState() {
+    super.initState();
+    // Typing replaces a reason that was filled in.
+    _reason.selection =
+        TextSelection(baseOffset: 0, extentOffset: _reason.text.length);
+  }
+
   late final _user = TextEditingController(
     text: widget.state.settings.userFor(widget.device.id),
   );

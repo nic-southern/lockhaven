@@ -30,6 +30,15 @@ export type RemoteLaunchOptions = {
   redeemTicket?: (ticket: string) => Promise<string | null>
 }
 
+function followLink(url: string) {
+  const link = document.createElement("a")
+  link.href = url
+  link.rel = "noopener"
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
 export async function openRemoteLaunchResult(
   result: RemoteLaunchResult,
   options: RemoteLaunchOptions = {}
@@ -56,12 +65,7 @@ export async function openRemoteLaunchResult(
       }
     }
 
-    const link = document.createElement("a")
-    link.href = result.nativeUrl
-    link.rel = "noopener"
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
+    followLink(result.nativeUrl)
     return { mode: "native", copiedSecret }
   }
 
@@ -71,6 +75,82 @@ export async function openRemoteLaunchResult(
   }
 
   return null
+}
+
+/** The Lockhaven app starts its own session, so the Hub never sees this one. */
+export const LOCKHAVEN_APP_METHOD = "lockhaven_app"
+
+export type ConnectChoice = RemoteConnectionMethod | typeof LOCKHAVEN_APP_METHOD
+
+/** Only names the device. The app asks the person before it connects. */
+export function lockhavenAppUrl(args: {
+  hub: string
+  deviceId: string
+  serviceType: "vnc" | "ssh"
+}) {
+  const query = new URLSearchParams({
+    hub: args.hub,
+    device: args.deviceId,
+    service: args.serviceType,
+  })
+  return `lockhaven://connect?${query.toString()}`
+}
+
+/**
+ * Opens the app. A page can't ask whether an app is installed, but the browser
+ * loses focus when it hands a link over, so `onNothing` runs when that doesn't
+ * happen.
+ */
+export function openLockhavenApp(
+  args: Parameters<typeof lockhavenAppUrl>[0],
+  onNothing: () => void
+) {
+  let left = false
+  const leave = () => {
+    left = true
+  }
+  window.addEventListener("blur", leave, { once: true })
+  window.setTimeout(() => {
+    window.removeEventListener("blur", leave)
+    if (!left) onNothing()
+  }, 2_000)
+  followLink(lockhavenAppUrl(args))
+}
+
+const CHOICE_KEY = "lockhaven.connect-choice"
+
+/** What this browser last chose for a kind of connection. */
+export function readConnectChoice(serviceType: string): ConnectChoice | null {
+  try {
+    const value = window.localStorage.getItem(`${CHOICE_KEY}.${serviceType}`)
+    return value === LOCKHAVEN_APP_METHOD ||
+      value === "native" ||
+      value === BROWSER_CONNECTION_METHOD
+      ? value
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function saveConnectChoice(serviceType: string, choice: ConnectChoice) {
+  try {
+    window.localStorage.setItem(`${CHOICE_KEY}.${serviceType}`, choice)
+  } catch {
+    // Private windows can refuse storage; the choice lasts for this page.
+  }
+}
+
+/** The saved choice, unless it can't work right now. */
+export function resolveConnectChoice(args: {
+  chosen: ConnectChoice | null
+  vpnConnected: boolean
+  serviceType: string
+}): ConnectChoice {
+  if (args.chosen && (args.chosen !== "native" || args.vpnConnected)) {
+    return args.chosen
+  }
+  return preferredConnectionMethod(args)
 }
 
 export function preferredConnectionMethod(args: {

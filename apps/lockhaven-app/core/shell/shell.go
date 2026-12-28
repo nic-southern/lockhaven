@@ -53,7 +53,47 @@ type Login struct {
 	Password     string
 }
 
-func (l Login) signers() ([]ssh.Signer, func()) {
+// Used says how a login was accepted.
+type Used struct {
+	// Method is "certificate", "key" or "password".
+	Method string `json:"method"`
+	// Key names the agent key that was used.
+	Key string `json:"key,omitempty"`
+}
+
+// noted remembers when it signs. That only happens after the device said it
+// would accept the key, so the last one to sign is the one that got in.
+type noted struct {
+	ssh.Signer
+	used  *Used
+	value Used
+}
+
+func (n noted) Sign(random io.Reader, data []byte) (*ssh.Signature, error) {
+	*n.used = n.value
+	return n.Signer.Sign(random, data)
+}
+
+// notedAlgorithm also keeps the choice of algorithm, which RSA keys need.
+type notedAlgorithm struct {
+	noted
+	signer ssh.AlgorithmSigner
+}
+
+func (n notedAlgorithm) SignWithAlgorithm(random io.Reader, data []byte, algorithm string) (*ssh.Signature, error) {
+	*n.used = n.value
+	return n.signer.SignWithAlgorithm(random, data, algorithm)
+}
+
+func note(signer ssh.Signer, used *Used, value Used) ssh.Signer {
+	n := noted{Signer: signer, used: used, value: value}
+	if s, ok := signer.(ssh.AlgorithmSigner); ok {
+		return notedAlgorithm{noted: n, signer: s}
+	}
+	return n
+}
+
+func (l Login) signers(used *Used) ([]ssh.Signer, func()) {
 	var signers []ssh.Signer
 	done := func() {}
 	if l.Key != nil {
@@ -65,7 +105,7 @@ func (l Login) signers() ([]ssh.Signer, func()) {
 				}
 				if cert, ok := parsed.(*ssh.Certificate); ok {
 					if signer, err := ssh.NewCertSigner(cert, base); err == nil {
-						signers = append(signers, signer)
+						signers = append(signers, note(signer, used, Used{Method: "certificate"}))
 					}
 				}
 			}
@@ -74,8 +114,21 @@ func (l Login) signers() ([]ssh.Signer, func()) {
 	if socket := os.Getenv("SSH_AUTH_SOCK"); l.UseAgent && socket != "" {
 		if c, err := net.Dial("unix", socket); err == nil {
 			done = func() { _ = c.Close() }
-			if held, err := agent.NewClient(c).Signers(); err == nil {
-				signers = append(signers, held...)
+			client := agent.NewClient(c)
+			names := map[string]string{}
+			if keys, err := client.List(); err == nil {
+				for _, key := range keys {
+					names[string(key.Marshal())] = key.Comment
+				}
+			}
+			if held, err := client.Signers(); err == nil {
+				for _, signer := range held {
+					name := names[string(signer.PublicKey().Marshal())]
+					if name == "" {
+						name = ssh.FingerprintSHA256(signer.PublicKey())
+					}
+					signers = append(signers, note(signer, used, Used{Method: "key", Key: name}))
+				}
 			}
 		}
 	}
@@ -87,6 +140,9 @@ var ErrLogin = errors.New("the device did not accept this login")
 
 // Shell is an open terminal on a device.
 type Shell struct {
+	// Used is how the login was accepted.
+	Used Used
+
 	client  *ssh.Client
 	session *ssh.Session
 	stdin   io.WriteCloser
@@ -107,7 +163,8 @@ func Open(
 	ctx context.Context, conn net.Conn, address string, login Login, hosts *KnownHosts,
 	columns, rows int, output func([]byte), ended func(error),
 ) (*Shell, error) {
-	signers, done := login.signers()
+	var used Used
+	signers, done := login.signers(&used)
 	defer done()
 	config := &ssh.ClientConfig{
 		User:            login.User,
@@ -120,8 +177,12 @@ func Open(
 		config.Auth = append(config.Auth, ssh.PublicKeys(signers...))
 	}
 	if login.Password != "" {
-		config.Auth = append(config.Auth, ssh.Password(login.Password),
+		config.Auth = append(config.Auth, ssh.PasswordCallback(func() (string, error) {
+			used = Used{Method: "password"}
+			return login.Password, nil
+		}),
 			ssh.KeyboardInteractive(func(_, _ string, questions []string, echos []bool) ([]string, error) {
+				used = Used{Method: "password"}
 				answers := make([]string, len(questions))
 				for i := range questions {
 					if !echos[i] {
@@ -155,6 +216,7 @@ func Open(
 		_ = client.Close()
 		return nil, err
 	}
+	s.Used = used
 	return s, nil
 }
 

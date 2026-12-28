@@ -39,11 +39,18 @@ abstract class Link extends ChangeNotifier implements CoreListener {
   /// Whether the session was given back to the hub. A connection can drop
   /// while its session is still open.
   bool released = false;
+
+  /// Whether the session was started somewhere else, such as in the Console.
+  /// Closing the app then leaves it open.
+  bool joined = false;
   Phase phase = Phase.opening;
 
   /// What is happening while opening, or why it stopped.
   String message = "Starting the session";
   String password = "";
+
+  /// Whether the Console was already asked for this device's password.
+  bool askedForPassword = false;
 
   /// Set when the connection closed, possibly before it counted as open.
   String? _closed;
@@ -139,14 +146,29 @@ class ShellLink extends Link {
   final terminal = Terminal(maxLines: 10000);
   late final ByteConversionSink _decoder;
 
+  /// How the device let the person in, such as "Certificate".
+  String login = "";
+
+  /// Whether a certificate was expected but something else was used.
+  bool missedCertificate = false;
+
   @override
   Future<void> connect({List<String> certificates = const []}) async {
-    await core.ask("shell.open", {
+    final used = await core.ask("shell.open", {
       ..._target,
       "certificates": certificates,
       "columns": terminal.viewWidth,
       "rows": terminal.viewHeight,
     });
+    if (used case {"method": final String method}) {
+      login = switch (method) {
+        "certificate" => "Certificate",
+        "key" => "Key ${used["key"]}",
+        "password" => "Password",
+        _ => "",
+      };
+      missedCertificate = device.certificates && method != "certificate";
+    }
     core.resizeShell(id, terminal.viewWidth, terminal.viewHeight);
   }
 

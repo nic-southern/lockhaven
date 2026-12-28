@@ -225,10 +225,13 @@ func TestCertificateLoginThroughTheTunnel(t *testing.T) {
 	}
 	// The hub opens the port a moment after the app starts trying.
 	time.AfterFunc(time.Second, func() { l.Open(22) })
-	c.must(request{
+	used := c.must(request{
 		Do: "shell.open", Session: 100, DeviceID: "a", Address: lab.DeviceAddress, Port: 22,
 		User: "tech", Certificates: []string{string(ssh.MarshalAuthorizedKey(cert))}, Columns: 80, Rows: 24,
-	})
+	}).Value
+	if fmt.Sprint(used) != "map[method:certificate]" {
+		t.Fatalf("signed in with %v", used)
+	}
 	c.waitFor(100, "ready$ ")
 	_ = c.shell(100).Write([]byte("hello"))
 	c.waitFor(100, "[hello]")

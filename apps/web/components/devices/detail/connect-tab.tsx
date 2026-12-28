@@ -29,7 +29,14 @@ import { SelectField } from "@/components/dashboard/select-field"
 import { StatusIndicator } from "@/components/dashboard/status-indicator"
 import { formatDate, formatRelativeTime, statusLabel } from "@/lib/dashboard"
 import { serviceTypeLabel } from "@/lib/devices"
-import { preferredConnectionMethod } from "@/lib/remote-launch"
+import {
+  LOCKHAVEN_APP_METHOD,
+  openLockhavenApp,
+  readConnectChoice,
+  resolveConnectChoice,
+  saveConnectChoice,
+  type ConnectChoice,
+} from "@/lib/remote-launch"
 import { trpc } from "@/lib/trpc"
 import { useAdminVpnConnected } from "@/lib/use-admin-vpn-connected"
 import { usePermissions } from "@/lib/use-permissions"
@@ -100,9 +107,17 @@ export function ConnectTab({
       void utils.accessRequests.mine.invalidate()
     },
   })
-  const [methodOverrides, setMethodOverrides] = React.useState<
-    Record<string, RemoteConnectionMethod>
+  const [choices, setChoices] = React.useState<
+    Record<string, ConnectChoice | null>
   >({})
+  React.useEffect(() => {
+    // Read after mounting, because the server can't know it.
+    setChoices(
+      Object.fromEntries(
+        quickServices.map(({ type }) => [type, readConnectChoice(type)])
+      )
+    )
+  }, [])
   const [reasonPrompt, setReasonPrompt] = React.useState<{
     serviceId: string
     method: RemoteConnectionMethod
@@ -184,6 +199,30 @@ export function ConnectTab({
       toast.error("We couldn't end access.")
     },
   })
+
+  function startApp(serviceId: string, serviceType: "vnc" | "ssh") {
+    const label = serviceTypeLabel[serviceType]
+    openLockhavenApp(
+      { hub: window.location.origin, deviceId: device.id, serviceType },
+      () =>
+        toast.message(
+          "Nothing opened? The Lockhaven app may not be installed.",
+          {
+            duration: 15_000,
+            action: {
+              label: adminVpnConnected
+                ? `Use another ${label} app`
+                : "Use this browser",
+              onClick: () =>
+                startLaunch(
+                  serviceId,
+                  adminVpnConnected ? "native" : BROWSER_CONNECTION_METHOD
+                ),
+            },
+          }
+        )
+    )
+  }
 
   function startLaunch(serviceId: string, method: RemoteConnectionMethod) {
     if (infrastructureClosed) {
@@ -362,13 +401,11 @@ export function ConnectTab({
           const enabled = Boolean(service?.enabled)
           const defaults = serviceDefaults[entry.type]
           const Icon = entry.icon
-          const preferred = preferredConnectionMethod({
+          const method = resolveConnectChoice({
+            chosen: entry.supportsNative ? (choices[entry.type] ?? null) : null,
             vpnConnected: adminVpnConnected,
             serviceType: entry.type,
           })
-          const method: RemoteConnectionMethod = service
-            ? (methodOverrides[service.id] ?? preferred)
-            : preferred
           const nativeAvailable = entry.supportsNative && adminVpnConnected
           const needsCredential =
             (entry.type === "vnc" || entry.type === "rdp") &&
@@ -434,16 +471,22 @@ export function ConnectTab({
                             aria-label={`${serviceTypeLabel[entry.type]} connection method`}
                             size="sm"
                             value={method}
-                            onValueChange={(value) =>
-                              setMethodOverrides((current) => ({
+                            onValueChange={(value) => {
+                              const choice = value as ConnectChoice
+                              saveConnectChoice(entry.type, choice)
+                              setChoices((current) => ({
                                 ...current,
-                                [service.id]: value as RemoteConnectionMethod,
+                                [entry.type]: choice,
                               }))
-                            }
+                            }}
                             options={[
                               {
                                 value: BROWSER_CONNECTION_METHOD,
                                 label: "In this browser",
+                              },
+                              {
+                                value: LOCKHAVEN_APP_METHOD,
+                                label: "Lockhaven app",
                               },
                               {
                                 value: "native",
@@ -458,12 +501,23 @@ export function ConnectTab({
                         ) : null}
                         <Button
                           disabled={
-                            infrastructureClosed ||
+                            // The app asks for access itself.
+                            (infrastructureClosed &&
+                              method !== LOCKHAVEN_APP_METHOD) ||
                             revoked ||
                             launch.isPending ||
                             launchingId === service.id
                           }
-                          onClick={() => startLaunch(service.id, method)}
+                          onClick={() => {
+                            if (method !== LOCKHAVEN_APP_METHOD) {
+                              startLaunch(service.id, method)
+                            } else if (
+                              entry.type === "vnc" ||
+                              entry.type === "ssh"
+                            ) {
+                              startApp(service.id, entry.type)
+                            }
+                          }}
                         >
                           {pendingByService.get(service.id)?.status ===
                           "pending"

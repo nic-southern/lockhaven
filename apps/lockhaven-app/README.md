@@ -20,8 +20,22 @@ Sign in with the Console address. The browser opens, and your usual sign-in
 works there. Your account needs permission to create VPN profiles; the app
 shows up in the Console as "Lockhaven app on" and the computer's name.
 
+Run `./install.sh` from the unpacked folder once to add the app to your menu.
+The Console's **Connect** tab can then open it: choose **Lockhaven app** there.
+Such a link only names a device. The app still asks before it connects, because
+any website could open one.
+
+The list on the left also shows your sessions that were started somewhere else,
+such as in the Console. Closing the app leaves those open.
+
 For SSH the app tries a certificate made for that session where the device
-accepts them, then the keys in your SSH agent, then asks for a password.
+accepts them, then the keys in your SSH agent, then asks for a password. The
+bar above the terminal shows which one was used.
+
+For VNC the app uses the password saved for the device in the Console, and asks
+for one when none is saved or it doesn't work. The Console gives it only to the
+person whose VNC session is running, and records that in the audit log. The app
+keeps it in memory and never writes it down.
 
 ## Build
 

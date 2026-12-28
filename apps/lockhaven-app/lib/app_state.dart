@@ -5,6 +5,7 @@ import "dart:io";
 import "package:flutter/foundation.dart";
 import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/hub.dart";
+import "package:lockhaven_app/link.dart";
 import "package:lockhaven_app/session.dart";
 
 const _loginSecret = "login";
@@ -90,6 +91,18 @@ class AppState extends ChangeNotifier {
   String devicesError = "";
   int _sinceRefresh = 0;
 
+  /// Live sessions the hub knows, including those of this app.
+  List<HubSession> _sessions = const [];
+
+  /// What a link from the Console asked for, until it can be shown.
+  ConnectLink? _asked;
+
+  /// Why such a link did nothing.
+  String linkProblem = "";
+
+  /// This computer's VPN profile in the Console.
+  final tunnelLabel = "Lockhaven app on ${Platform.localHostname}";
+
   /// Newest last.
   final links = <Link>[];
 
@@ -154,6 +167,7 @@ class AppState extends ChangeNotifier {
     hub = null;
     links.clear();
     devices = const [];
+    _sessions = const [];
     shown = null;
     _tunnel = null;
     _screenPasswords.clear();
@@ -203,6 +217,7 @@ class AppState extends ChangeNotifier {
       });
       devices = found;
       devicesError = "";
+      _follow(await hub.sessions());
     } on HubException catch (error) {
       devicesError = error.message;
       if (error.status == 401) _loginEnded();
@@ -211,12 +226,109 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Takes over changes made to open sessions somewhere else.
+  void _follow(List<HubSession> found) {
+    final before = {for (final session in _sessions) session.groupId};
+    final live = {for (final session in found) session.groupId: session};
+    _sessions = found;
+    for (final link in links) {
+      final access = link.access;
+      if (access == null || !link.live) continue;
+      final session = live[access.groupId];
+      if (session != null) {
+        link.access = access.until(session.expiresAt);
+      } else if (before.contains(access.groupId)) {
+        link.released = true;
+        link.stop("This session was ended somewhere else.");
+      }
+    }
+  }
+
   /// The hub no longer accepts the login. Open sessions keep their own time.
   void _loginEnded() {
     signInError = "Your sign-in ended. Sign in again.";
     hub?.close();
     hub = null;
     unawaited(_forget(_loginSecret));
+  }
+
+  /// The person's sessions that aren't on screen in this app.
+  List<HubSession> get otherSessions => [
+        for (final session in _sessions)
+          if (session.expiresAt.isAfter(now) &&
+              // One that covers more devices stays listed for the others.
+              !(session.devices.length == 1 && links.any(
+                (link) =>
+                    link.access?.groupId == session.groupId &&
+                    !link.released &&
+                    (link.live || !link.joined),
+              )))
+            session,
+      ];
+
+  /// Whether this app may connect inside a session started somewhere else.
+  bool covers(HubSession session) =>
+      session.tunnels.contains(tunnelLabel) &&
+      Service.values.asNameMap().containsKey(session.service);
+
+  /// Connects to a device of a session that was started somewhere else.
+  Future<void> join(HubSession session, Device device) {
+    final target = session.devices.firstWhere((d) => d.id == device.id);
+    return _begin(
+      device,
+      Service.values.byName(session.service),
+      user: settings.userFor(device.id),
+      reason: session.reason,
+      joined: true,
+      access: (hub, tunnelId) async => Access(
+        groupId: session.groupId,
+        expiresAt: session.expiresAt,
+        address: target.address,
+        port: target.port,
+      ),
+    );
+  }
+
+  /// Ends a session that isn't on screen here.
+  Future<void> endOther(HubSession session) async {
+    await _end(session.groupId);
+    notifyListeners();
+  }
+
+  void openUri(String text) {
+    final link = ConnectLink.parse(text);
+    linkProblem = link == null ? "That link is not one the app can open." : "";
+    _asked = link;
+    notifyListeners();
+  }
+
+  /// The device a link asks for, once the person is signed in and the devices
+  /// are known. Each link is given out once.
+  (Device, Service)? takeAsked() {
+    final link = _asked;
+    final login = this.login;
+    if (link == null || login == null) return null;
+    if (Uri.parse(login.hub).origin != link.hub) {
+      _asked = null;
+      linkProblem = "That link is for another Console than the one you are "
+          "signed in to.";
+      return null;
+    }
+    final device = devices.where((d) => d.id == link.deviceId).firstOrNull;
+    if (device == null) {
+      if (loadingDevices || devices.isEmpty) return null;
+      _asked = null;
+      linkProblem = "The device in that link is not in your list.";
+      return null;
+    }
+    _asked = null;
+    return (device, link.service);
+  }
+
+  String? takeLinkProblem() {
+    final problem = linkProblem;
+    linkProblem = "";
+    return problem.isEmpty ? null : problem;
   }
 
   void show(String? deviceId) {
@@ -244,15 +356,39 @@ class AppState extends ChangeNotifier {
     required String user,
     required int minutes,
     required String reason,
-  }) async {
+  }) {
     settings.remember(device.id, reason);
     if (service == Service.ssh) settings.rememberUser(device.id, user);
+    return _begin(
+      device,
+      service,
+      user: user,
+      reason: reason,
+      access: (hub, tunnelId) => hub.start(
+        service: service.name,
+        device: device,
+        tunnelId: tunnelId,
+        minutes: minutes,
+        reason: reason,
+      ),
+    );
+  }
+
+  Future<void> _begin(
+    Device device,
+    Service service, {
+    required String user,
+    required String reason,
+    required Future<Access> Function(Hub hub, String tunnelId) access,
+    bool joined = false,
+  }) async {
     for (final old in linksFor(device.id)) {
       if (old.service == service) dismiss(old);
     }
     final link = service == Service.ssh
         ? ShellLink(core, device, user, reason)
         : ScreenLink(core, device, user, reason);
+    link.joined = joined;
     if (service == Service.vnc) {
       link.password = _screenPasswords[device.id] ?? "";
     }
@@ -268,17 +404,11 @@ class AppState extends ChangeNotifier {
       final tunnel = await _tunnelFor(hub, device);
       if (!link.live) return;
       link.set(Phase.opening, "Starting the session");
-      final access = await hub.start(
-        service: service.name,
-        device: device,
-        tunnelId: tunnel.id,
-        minutes: minutes,
-        reason: reason,
-      );
-      link.access = access;
+      final given = await access(hub, tunnel.id);
+      link.access = given;
       if (!link.live) {
         // Closed while the hub was still working on it.
-        return unawaited(_end(access.groupId));
+        return joined ? null : unawaited(_end(given.groupId));
       }
       await connect(link);
     } on NeedsApproval {
@@ -320,17 +450,17 @@ class AppState extends ChangeNotifier {
           case "no_answer" when attempt == 0:
             link.set(Phase.opening, "Still waiting for the device");
             continue;
+          case "password" when !link.askedForPassword:
+            link.askedForPassword = true;
+            final saved = await _savedScreenPassword(link);
+            if (link.id != id || !link.live) return;
+            if (saved != null && saved != link.password) {
+              link.password = saved;
+              continue;
+            }
+            link.set(Phase.needsPassword, _passwordWanted(link));
           case "login" || "password":
-            final again = link.password.isNotEmpty;
-            link.password = "";
-            link.set(
-              Phase.needsPassword,
-              again
-                  ? "That password was not accepted."
-                  : link.service == Service.ssh
-                      ? "Your keys were not accepted for ${link.user}."
-                      : "This screen has its own password.",
-            );
+            link.set(Phase.needsPassword, _passwordWanted(link));
           case "host_changed":
             link.set(Phase.changedIdentity, "");
           case "canceled":
@@ -351,6 +481,26 @@ class AppState extends ChangeNotifier {
         "security" => "This screen uses a sign-in the app does not support.",
         _ => "Could not connect: ${error.message}.",
       };
+
+  /// Forgets a password that didn't work, and says why one is needed.
+  static String _passwordWanted(Link link) {
+    final again = link.password.isNotEmpty;
+    link.password = "";
+    if (again) return "That password was not accepted.";
+    return link.service == Service.ssh
+        ? "Your keys were not accepted for ${link.user}."
+        : "This screen has its own password.";
+  }
+
+  /// The password saved in the Console, given only to the person whose session
+  /// this is. Null when there is none, or the Console is too old to give it.
+  Future<String?> _savedScreenPassword(Link link) async {
+    try {
+      return await hub?.screenPassword(link.access!.groupId, link.device.id);
+    } on Exception {
+      return null;
+    }
+  }
 
   /// Login certificates for this session, where the device accepts them.
   /// Without one, the person's own keys are tried.
@@ -393,7 +543,7 @@ class AppState extends ChangeNotifier {
     Hub hub,
     Device device,
   ) async {
-    final label = "Lockhaven app on ${Platform.localHostname}";
+    final label = tunnelLabel;
     final known = await hub.tunnels(label);
     var tunnel = await _savedTunnel(hub, known.map((t) => t.id).toSet());
     if (tunnel == null) {
@@ -439,12 +589,7 @@ class AppState extends ChangeNotifier {
     if (hub == null) return "Sign in again first.";
     try {
       final until = await hub.extend(access.groupId, minutes);
-      link.access = Access(
-        groupId: access.groupId,
-        expiresAt: until,
-        address: access.address,
-        port: access.port,
-      );
+      link.access = access.until(until);
       link.changed();
       return null;
     } on HubException catch (error) {
@@ -460,7 +605,17 @@ class AppState extends ChangeNotifier {
     await _end(link.access!.groupId);
   }
 
+  /// Hangs up, and ends the session unless it was started somewhere else.
+  Future<void> _leave(Link link) async {
+    if (!link.joined) return end(link);
+    link.stop("You closed this connection.");
+  }
+
   Future<void> _end(String groupId) async {
+    _sessions = [
+      for (final session in _sessions)
+        if (session.groupId != groupId) session,
+    ];
     try {
       await hub?.end(groupId);
     } on HubException {
@@ -468,11 +623,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> endAll() => Future.wait([...links].map(end));
+  Future<void> endAll() => Future.wait([...links].map(_leave));
 
   /// Takes a finished connection off the screen, ending it first if needed.
   void dismiss(Link link) {
-    unawaited(end(link));
+    unawaited(_leave(link));
     links.remove(link);
     link.removeListener(notifyListeners);
     // The view still uses it until the next frame.
