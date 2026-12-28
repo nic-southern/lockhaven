@@ -183,6 +183,15 @@ sudo /opt/lockhaven/infra/systemd/install-auto-patching.sh
 Set `LOCKHAVEN_REBOOT_TIME=HH:MM` (UTC) to pick another reboot time. Run logs
 are in `/var/log/unattended-upgrades/`.
 
+## Backups
+
+RDS keeps its own backups, but those hold neither the tunnel's private key nor
+the hub environment. `scripts/backup.sh` covers both (see `docs/backup.md`).
+Set `BACKUP_S3_URI=s3://<data bucket>/backups` in `/opt/lockhaven/backup.env`;
+the bucket drops those copies after 90 days. Keep the passphrase in Parameter
+Store as well, at `<parameter_prefix>/backup/PASSPHRASE`. Do not put it under
+`env/`: that is rendered into `.env.deploy`, which is part of the backup.
+
 ## Tunnel guard
 
 The kernel drops every WireGuard peer and firewall rule on a reboot, and the
@@ -193,8 +202,9 @@ runs `scripts/tunnel-guard.sh` every minute to cover the case where it cannot:
   `/var/lib/lockhaven/tunnel-guard` and loads them when the tunnel comes up
   empty. The worker corrects anything that changed on its next pass.
 - It posts to a webhook when a problem lasts three minutes: no peers, no
-  device connected for ten minutes, the interface down, or the worker not
-  finishing a tunnel update for five minutes. It repeats every six hours and
+  device connected for ten minutes, the interface down, the worker not
+  finishing a tunnel update for five minutes, or no finished backup for 36
+  hours (once backups are on). It repeats every six hours and
   reports the recovery.
 
 Store the webhook (Discord or Slack) as a parameter, then deploy:
