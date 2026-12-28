@@ -17,8 +17,10 @@ On every successful `main` push, CI publishes `lockhaven-web` and
 `lockhaven-worker` to GHCR. Field desktop is a separate workflow
 (**Actions → Field desktop**); it is not part of PR CI. When that
 workflow runs on `main` it republishes `lockhaven-web` with new Field
-installers. Hub-only CI reuses the newest Field artifacts so downloads
-stay in the image. Production is **not** updated automatically.
+installers. Hub-only CI reuses the newest Field packages built from `main`
+so downloads stay in the image; packages from other branches are ignored.
+GitHub deletes them after 90 days, so run **Field desktop** on `main` before
+then. Production is **not** updated automatically.
 When you are ready, run the **Deploy** workflow (Actions → Deploy → Run
 workflow) and type `deploy` to confirm. The run then waits until a reviewer of
 the `production` environment approves it. That job connects through SSM, syncs
