@@ -265,6 +265,56 @@ func (c *Client) CheckIn(req CheckInRequest) (*CheckInResponse, error) {
 	return &out, nil
 }
 
+type JoinRequest struct {
+	Secret       string   `json:"secret"`
+	Hostname     string   `json:"hostname"`
+	OSFamily     string   `json:"os_family"`
+	OSVersion    string   `json:"os_version"`
+	Architecture string   `json:"architecture"`
+	SerialNumber string   `json:"serial_number"`
+	Manufacturer string   `json:"manufacturer,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	AgentVersion string   `json:"agent_version,omitempty"`
+	ServiceTypes []string `json:"service_types"`
+}
+
+// Join asks to be added to Hub and returns the code to show.
+func (c *Client) Join(req JoinRequest) (string, error) {
+	var out struct {
+		Code string `json:"code"`
+	}
+	if err := c.postInto("/api/agent/join", req, &out); err != nil {
+		return "", err
+	}
+	if out.Code == "" {
+		return "", fmt.Errorf("Hub sent no code.")
+	}
+	return out.Code, nil
+}
+
+// JoinStatus is pending, approved, declined or expired.
+func (c *Client) JoinStatus(secret string) (string, error) {
+	var out struct {
+		Status string `json:"status"`
+	}
+	err := c.postInto("/api/agent/join/status", map[string]string{"secret": secret}, &out)
+	return out.Status, err
+}
+
+func (c *Client) postInto(path string, body, out any) error {
+	status, raw, err := c.postJSON(path, body)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		if message := decodeError(raw).Error; message != "" {
+			return fmt.Errorf("%s", message)
+		}
+		return fmt.Errorf("Hub answered %d.", status)
+	}
+	return json.Unmarshal(raw, out)
+}
+
 // SSHTestCertificate returns a short-lived certificate that only lets this
 // device log in to itself.
 func (c *Client) SSHTestCertificate(deviceID, checkInSecret, publicKey string) (string, error) {

@@ -1,0 +1,3 @@
+# The list of characters used to make a screen password, not a password. The
+# name that set off the scanner is gone; this covers the commit that had it.
+d3e5e9953bc181a0cf78a538175cc610bb7c3b48:apps/lockhaven-agent/internal/screen/screen.go:generic-api-key:27

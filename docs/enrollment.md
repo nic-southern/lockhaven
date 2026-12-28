@@ -1,5 +1,54 @@
 # Enrollment
 
+There are two ways to add a device. Install the [Debian package](#debian-package)
+on a computer and approve its code, or use a token when nobody is there to read a
+code, such as in an image.
+
+## Debian package
+
+1. In Console, open **Devices**, then **Add device**, and send the link it shows
+   (`<hub>/get-agent`) to whoever is at the computer. The download holds this
+   Hub's address and no secret.
+2. They open the file, or run
+   `sudo apt install ./lockhaven-agent_amd64.deb`. The computer then shows a
+   code in **Lockhaven setup** and in `sudo lockhaven-agent status`. It lasts an
+   hour and renews by itself.
+3. Enter the code under **Add device**, check that it is the right computer,
+   pick its site, and approve. The device finishes on its own.
+
+What the package does:
+
+- **Tunnel.** The device makes its own key. Existing tunnel settings named
+  `lockhaven` are kept next to the new ones as `lockhaven.conf.replaced`.
+- **SSH.** The device is set up for [certificate logins](ssh-certificates.md)
+  and never receives a shared key. Without a signer, SSH is not set up. If the
+  package had to add the SSH server, it turns password logins off in
+  `/etc/ssh/sshd_config.d/40-lockhaven-no-passwords.conf`; until certificate
+  logins work, such a computer can only be reached from its own keyboard. An
+  SSH server that was already there keeps its settings.
+- **Screen sharing.** The current X11 desktop is shared on the tunnel address
+  only, with a password made on the device and kept in Hub. A VNC server that
+  already listens on port 5900 is registered instead and left alone. Wayland
+  desktops can't be shared yet.
+
+An approval covers the computer that was shown. If its hostname, serial or the
+listing it would replace changes before it finishes, Hub refuses it and the
+computer asks for a new code. When the computer is already listed, Console says
+so before you approve, and approving replaces that installation.
+
+Removing the package stops the agent and keeps the device's identity and tunnel.
+`sudo apt purge lockhaven-agent` removes those too. Revoke the device in Console
+as well.
+
+The package needs a kernel with WireGuard, which Debian's own kernels have. On a
+computer with a custom kernel, install with `--no-install-recommends` and add
+`x11vnc` yourself, or the package manager may add a Debian kernel.
+
+For development, `go run ./cmd/package-deb` in `apps/lockhaven-agent` builds the
+package. Hub fills in its address (`APP_BASE_URL`) when it is downloaded.
+
+## Tokens
+
 Hosts that can run an installer still enroll with a token (`POST /api/enroll`).
 Gateways that cannot run those scripts can be created from Console with
 **Create WireGuard config** — see [Tunnel-only devices from Console](#tunnel-only-devices-from-console).

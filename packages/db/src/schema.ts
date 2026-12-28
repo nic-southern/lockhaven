@@ -1049,6 +1049,52 @@ export const organizationSshCredentials = pgTable(
   }
 )
 
+/**
+ * A device that was installed without a token and waits for someone to enter
+ * its code. Approval turns the secret only that device holds into a one-time
+ * enrollment token.
+ */
+export const deviceJoinRequests = pgTable(
+  "device_join_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull().unique(),
+    secretHash: text("secret_hash").notNull().unique(),
+    status: text("status")
+      .$type<"pending" | "approved" | "declined">()
+      .notNull()
+      .default("pending"),
+    hostname: text("hostname").notNull(),
+    osFamily: text("os_family").notNull(),
+    osVersion: text("os_version").notNull(),
+    architecture: text("architecture").notNull(),
+    serialNumber: text("serial_number").notNull(),
+    manufacturer: text("manufacturer"),
+    model: text("model"),
+    agentVersion: text("agent_version"),
+    serviceTypes: jsonb("service_types").$type<string[]>().notNull(),
+    requestIp: text("request_ip"),
+    displayName: text("display_name"),
+    /** The listed device this one was approved to replace, if any. */
+    replacesDeviceId: uuid("replaces_device_id").references(() => devices.id, {
+      onDelete: "cascade",
+    }),
+    /** Set once the approved device has enrolled. */
+    deviceId: uuid("device_id").references(() => devices.id, {
+      onDelete: "set null",
+    }),
+    decidedByUserId: text("decided_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("device_join_requests_expires_idx").on(table.expiresAt)]
+)
+
 export const enrollmentTokens = pgTable("enrollment_tokens", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id")
@@ -1066,6 +1112,9 @@ export const enrollmentTokens = pgTable("enrollment_tokens", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   maxUses: integer("max_uses").notNull().default(1),
   uses: integer("uses").notNull().default(0),
+  joinRequestId: uuid("join_request_id")
+    .unique()
+    .references(() => deviceJoinRequests.id, { onDelete: "cascade" }),
   createdByUserId: text("created_by_user_id").references(() => user.id, {
     onDelete: "set null",
   }),

@@ -39,6 +39,8 @@ const statusLabels: Record<string, string> = {
   revoked: "Revoked",
   archived: "Archived",
   device_created: "Device created",
+  device_join_approved: "New device approved",
+  device_join_declined: "New device declined",
   device_tunnel_reissued: "WireGuard config reissued",
   device_deleted: "Device removed",
   device_archived: "Device archived",

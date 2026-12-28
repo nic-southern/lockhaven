@@ -55,6 +55,7 @@ import { afterHoursRouter } from "./routers/after-hours"
 import { playbooksRouter } from "./routers/playbooks"
 import { agentModulesRouter } from "./routers/agent-modules"
 import { agentServicesRouter } from "./routers/agent-services"
+import { deviceJoinsRouter } from "./routers/device-joins"
 import { routePoliciesRouter } from "./routers/route-policies"
 import { sessionsPage } from "./routers/sessions-page"
 import { sessionsTerminate } from "./routers/sessions-terminate"
@@ -2377,6 +2378,7 @@ export const appRouter = createTRPCRouter({
       }),
   }),
   routePolicies: routePoliciesRouter,
+  deviceJoins: deviceJoinsRouter,
   enrollmentTokens: createTRPCRouter({
     list: adminProcedure.query(async ({ ctx }) => {
       const organizationIds = actorOrganizationIds(ctx.actor)
@@ -2411,8 +2413,11 @@ export const appRouter = createTRPCRouter({
           eq(routePolicies.id, enrollmentTokens.routePolicyId)
         )
 
+      // Approved joins are one-time tokens nobody has to manage.
+      const listed = isNull(enrollmentTokens.joinRequestId)
+
       if (organizationIds === null) {
-        return query.orderBy(desc(enrollmentTokens.createdAt))
+        return query.where(listed).orderBy(desc(enrollmentTokens.createdAt))
       }
 
       if (organizationIds.length === 0) {
@@ -2420,7 +2425,9 @@ export const appRouter = createTRPCRouter({
       }
 
       return query
-        .where(inArray(enrollmentTokens.organizationId, organizationIds))
+        .where(
+          and(listed, inArray(enrollmentTokens.organizationId, organizationIds))
+        )
         .orderBy(desc(enrollmentTokens.createdAt))
     }),
     create: permissionProcedure("device:enroll")

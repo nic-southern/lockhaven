@@ -53,7 +53,7 @@ export const agentReleasePlatformLabels: Record<AgentReleasePlatform, string> =
   }
 
 /** Version baked into the Hub image's agent binaries. */
-export const SHIPPED_AGENT_VERSION = "0.4.0"
+export const SHIPPED_AGENT_VERSION = "0.5.0"
 /**
  * Channel the shipped agent is published to. A deploy must not offer a new
  * agent to every device at once; it is moved to stable from Fleet.

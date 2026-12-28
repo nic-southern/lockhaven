@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 
-import { and, eq, isNull, or, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
 import {
   auditEvents,
@@ -13,16 +13,17 @@ import {
 import { db } from "@nms/db/client"
 import {
   matchExistingDevice,
-  normalizeHostname,
-  normalizeSerial,
   severityForEvent,
   type AttachCandidate,
   type AttachIdentity,
   type AttachMatch,
 } from "@nms/shared"
+import { loadAttachCandidates } from "@nms/api-contract"
 import { buildClientAllowedIps } from "@nms/vpn"
 
 import { hashAgentSecret } from "@/lib/agent-secret"
+
+export { loadAttachCandidates }
 
 export type EnrollmentTokenRow = typeof enrollmentTokens.$inferSelect
 
@@ -80,7 +81,10 @@ export async function loadEnrollmentToken(
     .from(enrollmentTokens)
     .where(eq(enrollmentTokens.tokenHash, tokenHash))
 
-  if (!record) return { ok: false, reason: "token_not_found" }
+  // An approved join is for enrolling only.
+  if (!record || record.joinRequestId) {
+    return { ok: false, reason: "token_not_found" }
+  }
 
   if (!record.siteWide && record.uses >= record.maxUses) {
     return { ok: false, reason: "token_exhausted", token: record }
@@ -99,59 +103,6 @@ export async function loadEnrollmentToken(
     return { ok: false, reason: "token_not_found", token: record }
 
   return { ok: true, token: record, organizationName: organization.name }
-}
-
-function candidateWhere(
-  organizationId: string,
-  identity: AttachIdentity,
-  siteId: string | null
-) {
-  const identityClauses = [
-    sql`upper(replace(coalesce(${devices.serialNumber}, ''), '-', '')) = ${normalizeSerial(identity.serialNumber) ?? ""}`,
-    sql`regexp_replace(lower(coalesce(${devices.hostname}, '')), '\\.+$', '') = ${normalizeHostname(identity.hostname) ?? ""}`,
-  ]
-  if (identity.deviceId) {
-    identityClauses.push(eq(devices.id, identity.deviceId))
-  }
-  if (identity.wireguardPublicKey) {
-    identityClauses.push(
-      eq(vpnIdentities.wireguardPublicKey, identity.wireguardPublicKey)
-    )
-  }
-
-  const filters = [
-    eq(devices.organizationId, organizationId),
-    or(...identityClauses),
-  ]
-  if (siteId) {
-    filters.push(or(eq(devices.siteId, siteId), isNull(devices.siteId)))
-  }
-  return and(...filters)
-}
-
-export async function loadAttachCandidates(
-  tx: TransactionClient,
-  organizationId: string,
-  identity: AttachIdentity,
-  siteId: string | null
-): Promise<Array<AttachCandidate & { vpnIpv4: string | null }>> {
-  const rows = await tx
-    .select({
-      id: devices.id,
-      organizationId: devices.organizationId,
-      siteId: devices.siteId,
-      hostname: devices.hostname,
-      serialNumber: devices.serialNumber,
-      status: devices.status,
-      wireguardPublicKey: vpnIdentities.wireguardPublicKey,
-      revokedAt: vpnIdentities.revokedAt,
-      vpnIpv4: vpnIdentities.vpnIpv4,
-    })
-    .from(devices)
-    .leftJoin(vpnIdentities, eq(vpnIdentities.deviceId, devices.id))
-    .where(candidateWhere(organizationId, identity, siteId))
-
-  return rows
 }
 
 export function matchForToken(

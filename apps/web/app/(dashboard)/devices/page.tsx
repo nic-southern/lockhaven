@@ -42,7 +42,7 @@ export default function DevicesPage() {
                 Create WireGuard config
               </Button>
               <Button asChild size="sm">
-                <Link href="/?enroll=1">
+                <Link href="/add-device">
                   <PlusIcon />
                   Add device
                 </Link>

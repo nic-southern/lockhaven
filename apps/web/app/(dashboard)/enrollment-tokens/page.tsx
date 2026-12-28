@@ -2,6 +2,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import * as React from "react"
+import Link from "next/link"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -443,9 +444,12 @@ export default function EnrollmentTokensPage() {
       <PageHeader
         badge="Enrollment tokens"
         title="Enrollment tokens"
-        description="Create a token, then copy the install commands. Open a token anytime to copy them again. Gateways that cannot run those commands can get a WireGuard config instead."
+        description="Tokens add devices from a command line or an image. To add one computer, download the installer from Add device instead. Gateways that cannot run those commands can get a WireGuard config instead."
         actions={
           <>
+            <Button asChild variant="outline">
+              <Link href="/add-device">Add device</Link>
+            </Button>
             <Button variant="outline" onClick={() => setTunnelOpen(true)}>
               Create WireGuard config
             </Button>

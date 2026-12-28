@@ -1,0 +1,44 @@
+#!/bin/sh
+set -e
+
+[ "$1" = configure ] || exit 0
+
+hub='{{HUB_URL}}'
+hub="${hub%% *}"
+state=/var/lib/lockhaven
+
+mkdir -p -m 0700 "$state"
+case "$hub" in
+  http://* | https://*)
+    if [ ! -s "$state/hub" ]; then
+      (umask 077 && printf '%s\n' "$hub" >"$state/hub")
+    fi
+    ;;
+esac
+
+# SSH came with this package: nobody logs in with a password from the network.
+if [ -e "$state/added-ssh" ]; then
+  if [ -d /etc/ssh/sshd_config.d ]; then
+    cat >/etc/ssh/sshd_config.d/40-lockhaven-no-passwords.conf <<'CONF'
+# Written when the Lockhaven agent added the SSH server to this computer.
+# Delete this file to allow password logins.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+CONF
+  fi
+  rm -f "$state/added-ssh"
+fi
+
+# An older installer kept its own copy of the service, which would win.
+rm -f /etc/systemd/system/lockhaven-agent.service
+
+systemctl enable lockhaven-agent.service >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  systemctl try-reload-or-restart ssh.service || true
+  systemctl restart lockhaven-agent.service
+  systemctl try-restart lockhaven-screen.service || true
+  echo
+  /usr/sbin/lockhaven-agent status --wait 20 || true
+  echo
+fi

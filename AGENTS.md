@@ -44,7 +44,7 @@ The current public repository is
   enrollment endpoints, and health checks.
 - `apps/lockhaven-field` - Flutter desktop field technician app (Linux,
   Windows, macOS) for site inventory and scan flows.
-- `apps/lockhaven-agent` - static Linux and Windows endpoint agent (attach, enroll, check-in).
+- `apps/lockhaven-agent` - static Linux and Windows endpoint agent (join, attach, enroll, check-in) and its Debian package.
 - `apps/agent` - TypeScript enrollment and check-in client.
 - `apps/worker` - WireGuard reconciliation and service health jobs.
 - `packages/shared` - Domain schemas and shared product types.

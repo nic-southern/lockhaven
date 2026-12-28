@@ -1,0 +1,13 @@
+Package: lockhaven-agent
+Version: {{VERSION}}
+Architecture: {{ARCH}}
+Maintainer: Lockhaven <noreply@example.com>
+Installed-Size: {{SIZE}}
+Section: net
+Priority: optional
+Depends: wireguard-tools, openssh-server, openssh-client, iproute2
+Recommends: x11vnc
+Homepage: https://github.com/nic-southern/lockhaven
+Description: Remote access to this computer through Lockhaven
+ Adds this computer to a Lockhaven Hub once someone approves its code, then
+ keeps a private tunnel open for SSH and screen sharing.

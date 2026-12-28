@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lockhaven setup
+Comment=Show the code for adding this computer
+Exec=/usr/sbin/lockhaven-agent status --watch
+Icon=network-vpn
+Terminal=true
+Categories=System;Settings;

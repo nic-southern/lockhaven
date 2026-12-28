@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+# "installed", or an upgrade in progress, means SSH was here before this
+# package. Its settings are then left alone.
+if [ "$1" = install ]; then
+  before="$(dpkg-query -W -f '${db:Status-Status} ${Config-Version}' openssh-server 2>/dev/null || true)"
+  case "$before" in
+    installed* | "unpacked "?* | "half-configured "?* | "triggers-"*) ;;
+    *)
+      mkdir -p -m 0700 /var/lib/lockhaven
+      touch /var/lib/lockhaven/added-ssh
+      ;;
+  esac
+fi

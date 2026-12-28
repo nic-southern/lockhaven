@@ -7,6 +7,8 @@ export {
   tryLinkDevicesToAssets,
   upsertAssetFromDeviceReport,
 } from "./asset-link"
+export { loadAttachCandidates } from "./attach-candidates"
+export { checkDeviceJoin, requestDeviceJoin } from "./device-join"
 export { evaluatePlaybooks } from "./playbook-engine"
 export {
   cancelAfterHoursRun,
