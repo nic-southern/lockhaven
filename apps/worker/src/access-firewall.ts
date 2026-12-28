@@ -218,5 +218,6 @@ export async function buildAccessFirewallCommand(args: {
     peerForwards,
     sessions,
     snatTo: args.snatTo,
+    restrictContainers: process.env.VPN_RESTRICT_CONTAINERS === "1",
   })
 }

@@ -305,6 +305,8 @@ export function buildSyncFirewallCommand(args: {
   peerForwards?: AdminForwardRule[]
   sessions?: FirewallSession[]
   snatTo?: string
+  /** Keep containers other than the worker and session gateway off the tunnel. */
+  restrictContainers?: boolean
 }) {
   const command = [
     "sync-firewall",
@@ -335,6 +337,10 @@ export function buildSyncFirewallCommand(args: {
 
   if (args.snatTo) {
     command.push("--snat-to", normalizeVpnIpv4(args.snatTo))
+  }
+
+  if (args.restrictContainers) {
+    command.push("--restrict-containers")
   }
 
   return command

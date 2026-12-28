@@ -14,6 +14,8 @@
   access are removed when the session ends.
 - Hub firewall rules are replaced in one transaction. If new rules fail to
   load, the previous rules stay in force.
+- On the hub, only the worker's service checks and the session gateway reach
+  devices. The host firewall drops tunnel traffic from every other container.
 - Raw VNC/RDP/SSH are not exposed publicly.
 - Secrets, tunnel credentials, Terraform state, and private keys stay out of
   git.
