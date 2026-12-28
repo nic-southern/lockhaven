@@ -2,7 +2,7 @@
   "name": "keyonloan",
   "compatibility_date": "2026-12-28",
   "assets": {
-    "directory": "./public",
+    "directory": ".",
     "not_found_handling": "404-page",
   },
 }

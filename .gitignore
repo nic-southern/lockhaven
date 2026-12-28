@@ -82,3 +82,6 @@ infra/terraform-aws/*.tfstate
 infra/terraform-aws/*.tfstate.*
 infra/terraform-aws/backend.tf
 *.tfplan
+
+# Cloudflare Wrangler
+.wrangler/
