@@ -1,5 +1,6 @@
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/hub.dart";
+import "package:lockhaven_app/screens/update_note.dart";
 import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -110,6 +111,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     child: const Text("Sign in with your browser"),
                   ),
                 ],
+                UpdateNote(state),
               ],
             ),
           ),
