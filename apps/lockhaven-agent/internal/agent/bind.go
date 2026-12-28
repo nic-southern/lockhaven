@@ -117,32 +117,8 @@ func Enroll(opts BindOptions) (*config.State, string, error) {
 	if err := wgkeys.RequireInstalled(); err != nil {
 		return nil, "", err
 	}
-	privateKey, publicKey, err := wgkeys.Generate()
+	bound, privateKey, _, err := enrollHost(hub.New(opts.BaseURL), opts.Token, host, defaultServices(host.OSFamily))
 	if err != nil {
-		return nil, "", err
-	}
-	client := hub.New(opts.BaseURL)
-	// apiErr is a struct, never nil.
-	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
-	bound, apiErr, err := client.Enroll(hub.EnrollRequest{
-		Token:              opts.Token,
-		Hostname:           host.Hostname,
-		OSFamily:           host.OSFamily,
-		OSVersion:          host.OSVersion,
-		Architecture:       host.Architecture,
-		SerialNumber:       host.SerialNumber,
-		Manufacturer:       host.Manufacturer,
-		Model:              host.Model,
-		WireGuardPublicKey: publicKey,
-		Services:           defaultServices(host.OSFamily),
-	})
-	if err != nil {
-		if apiErr.Code == "device_exists" {
-			return nil, "", fmt.Errorf("%s", apiErr.Error)
-		}
-		if apiErr.Error != "" {
-			return nil, "", fmt.Errorf("%s", apiErr.Error)
-		}
 		return nil, "", err
 	}
 	state := config.State{
@@ -151,6 +127,36 @@ func Enroll(opts BindOptions) (*config.State, string, error) {
 		TunnelName: opts.TunnelName,
 	}
 	return ApplyBind(&state, bound, privateKey, true)
+}
+
+// enrollHost makes a tunnel key and enrolls with it. refused means Hub gave a
+// reason, so the same token won't work again.
+func enrollHost(client *hub.Client, token string, host collect.HostIdentity, services []hub.ServiceIn) (bound *hub.BindResponse, privateKey string, refused bool, err error) {
+	privateKey, publicKey, err := wgkeys.Generate()
+	if err != nil {
+		return nil, "", false, err
+	}
+	// apiErr is a struct, never nil.
+	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
+	bound, apiErr, err := client.Enroll(hub.EnrollRequest{
+		Token:              token,
+		Hostname:           host.Hostname,
+		OSFamily:           host.OSFamily,
+		OSVersion:          host.OSVersion,
+		Architecture:       host.Architecture,
+		SerialNumber:       host.SerialNumber,
+		Manufacturer:       host.Manufacturer,
+		Model:              host.Model,
+		WireGuardPublicKey: publicKey,
+		Services:           services,
+	})
+	if err != nil {
+		if apiErr.Error != "" {
+			return nil, "", true, fmt.Errorf("%s", apiErr.Error)
+		}
+		return nil, "", false, err
+	}
+	return bound, privateKey, false, nil
 }
 
 func AttachOrEnroll(opts BindOptions) (string, bool, error) {

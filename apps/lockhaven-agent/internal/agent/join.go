@@ -220,28 +220,10 @@ func enrollApproved(client *hub.Client, secret string, host collect.HostIdentity
 	if err := wgkeys.RequireInstalled(); err != nil {
 		return false, err
 	}
-	privateKey, publicKey, err := wgkeys.Generate()
-	if err != nil {
-		return false, err
-	}
 	offer := screen.Prepare()
-	bound, apiErr, err := client.Enroll(hub.EnrollRequest{
-		Token:              secret,
-		Hostname:           host.Hostname,
-		OSFamily:           host.OSFamily,
-		OSVersion:          host.OSVersion,
-		Architecture:       host.Architecture,
-		SerialNumber:       host.SerialNumber,
-		Manufacturer:       host.Manufacturer,
-		Model:              host.Model,
-		WireGuardPublicKey: publicKey,
-		Services:           joinServices(host.OSFamily, offer),
-	})
+	bound, privateKey, refused, err := enrollHost(client, secret, host, joinServices(host.OSFamily, offer))
 	if err != nil {
-		if apiErr.Error != "" {
-			return true, fmt.Errorf("%s", apiErr.Error)
-		}
-		return false, err
+		return refused, err
 	}
 
 	if host.OSFamily == "linux" {
