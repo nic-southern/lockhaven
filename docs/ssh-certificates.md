@@ -37,6 +37,10 @@ recovery key has to be in place before the first device is turned on.
 3. **Limit who can use it.** Containers reach the instance role through the
    metadata address. Allow that address only from the `lh-signer` bridge, and
    from `lh-probe`, where the worker reads the database password.
+   `infra/cloud-init/user-data.yaml` sets this up on a new hub. On a running
+   hub, add the same rules once at the top of `DOCKER-USER` and `OUTPUT`, then
+   run `netfilter-persistent save`. The host's user ID 1000 is blocked too,
+   because guacd uses it, so run cloud commands on the host with `sudo`.
 4. **Set the values** in `.env.deploy` and start the service:
 
    | Name                         | Value                                          |
