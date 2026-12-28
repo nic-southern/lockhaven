@@ -116,6 +116,8 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		query := url.Values{"code": {"lab"}, "state": {r.URL.Query().Get("state")}}.Encode()
+		// The host is fixed and the port is a parsed number.
+		// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
 		http.Redirect(w, r, "http://127.0.0.1:"+strconv.FormatUint(port, 10)+"/callback?"+query, http.StatusFound)
 		return
 	case "/api/field/auth/exchange":
