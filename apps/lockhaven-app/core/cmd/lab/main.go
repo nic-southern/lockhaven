@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -102,13 +103,20 @@ func (c *console) sync() {
 func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/field/auth":
-		back, err := url.Parse(r.URL.Query().Get("redirect_uri"))
-		if err != nil || back.Hostname() != "127.0.0.1" {
+		// Only the port is taken from the request, so this can't send anybody
+		// to another computer.
+		asked, err := url.Parse(r.URL.Query().Get("redirect_uri"))
+		if err != nil {
 			http.Error(w, "bad redirect", http.StatusBadRequest)
 			return
 		}
-		back.RawQuery = url.Values{"code": {"lab"}, "state": {r.URL.Query().Get("state")}}.Encode()
-		http.Redirect(w, r, back.String(), http.StatusFound)
+		port, err := strconv.ParseUint(asked.Port(), 10, 16)
+		if err != nil {
+			http.Error(w, "bad redirect", http.StatusBadRequest)
+			return
+		}
+		query := url.Values{"code": {"lab"}, "state": {r.URL.Query().Get("state")}}.Encode()
+		http.Redirect(w, r, "http://127.0.0.1:"+strconv.FormatUint(port, 10)+"/callback?"+query, http.StatusFound)
 		return
 	case "/api/field/auth/exchange":
 		reply(w, object{
