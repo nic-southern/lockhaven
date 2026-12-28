@@ -21,7 +21,8 @@ import {
   JoinProgress,
   JoinReview,
 } from "@/components/devices/device-join-review"
-import { getClientVpnBaseUrl } from "@/lib/product-name"
+import { agentInstallCommand } from "@/lib/agent-package"
+import { useVpnBaseUrl } from "@/lib/use-vpn-base-url"
 import { formatJoinCode, normalizeJoinCode } from "@nms/shared"
 
 function AddDevice() {
@@ -29,6 +30,7 @@ function AddDevice() {
   const [entry, setEntry] = React.useState(linked ? formatJoinCode(linked) : "")
   const [code, setCode] = React.useState(linked)
   const [approvedId, setApprovedId] = React.useState<string | null>(null)
+  const baseUrl = useVpnBaseUrl()
   const typed = normalizeJoinCode(entry)
 
   function startOver() {
@@ -56,9 +58,10 @@ function AddDevice() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          <CodeBlock label="Link to send" value={`${baseUrl}/get-agent`} />
           <CodeBlock
-            label="Link to send"
-            value={`${getClientVpnBaseUrl()}/get-agent`}
+            label="Or run this on it, with or without a desktop"
+            value={agentInstallCommand(baseUrl)}
           />
           <p className="text-sm text-muted-foreground">
             For Debian. Other systems, images, and gateways use{" "}

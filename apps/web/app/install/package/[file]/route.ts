@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import path from "node:path"
 
 import {
-  agentHubUrl,
+  configuredHubUrl,
   fillAgentPackage,
   parseAgentPackageName,
 } from "@/lib/agent-package"
@@ -15,10 +15,7 @@ async function loadPackage(template: string) {
   const cached = cache.get(template)
   if (cached) return cached
   const dir = findShippedInstallDir()
-  const hubUrl = agentHubUrl(
-    process.env.APP_BASE_URL ?? process.env.BETTER_AUTH_URL,
-    process.env.NODE_ENV === "production"
-  )
+  const hubUrl = configuredHubUrl()
   if (!dir || !hubUrl) return null
   const raw = await readFile(path.join(dir, template)).catch(() => null)
   const filled = raw && fillAgentPackage(raw, hubUrl)

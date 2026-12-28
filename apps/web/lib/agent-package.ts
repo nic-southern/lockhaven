@@ -25,6 +25,19 @@ export function agentHubUrl(value: string | undefined, production: boolean) {
     : null
 }
 
+/** This Hub's own address, or null when it isn't set to one agents can use. */
+export function configuredHubUrl() {
+  return agentHubUrl(
+    process.env.APP_BASE_URL ?? process.env.BETTER_AUTH_URL,
+    process.env.NODE_ENV === "production"
+  )
+}
+
+/** The command that installs the agent from a terminal. */
+export function agentInstallCommand(hubUrl: string) {
+  return `curl -fsSL ${hubUrl}/install/agent | sudo sh`
+}
+
 /**
  * Fills in this Hub's address. The package reserves a fixed-width slot, so
  * nothing else in the archive moves.

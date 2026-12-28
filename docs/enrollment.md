@@ -9,8 +9,8 @@ code, such as in an image.
 1. In Console, open **Devices**, then **Add device**, and send the link it shows
    (`<hub>/get-agent`) to whoever is at the computer. The download holds this
    Hub's address and no secret.
-2. They open the file, or run
-   `sudo apt install ./lockhaven-agent_amd64.deb`. The computer then shows a
+2. They open the file, or run this in a terminal, which also suits a server
+   without a desktop: `curl -fsSL <hub>/install/agent | sudo sh`. The computer then shows a
    code in **Lockhaven setup** and in `sudo lockhaven-agent status`. It lasts an
    hour and renews by itself.
 3. Enter the code under **Add device**, check that it is the right computer,
@@ -41,8 +41,9 @@ Removing the package stops the agent and keeps the device's identity and tunnel.
 as well.
 
 The package needs a kernel with WireGuard, which Debian's own kernels have. On a
-computer with a custom kernel, install with `--no-install-recommends` and add
-`x11vnc` yourself, or the package manager may add a Debian kernel.
+computer with a custom kernel, use the terminal command: it leaves recommended
+packages out, which can include a Debian kernel, and adds `x11vnc` only where
+there is an X server.
 
 For development, `go run ./cmd/package-deb` in `apps/lockhaven-agent` builds the
 package. Hub fills in its address (`APP_BASE_URL`) when it is downloaded.
