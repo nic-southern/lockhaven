@@ -53,6 +53,7 @@ encoded_password="$(urlencode "$db_password")"
 
 {
   echo "DATABASE_HOST=${DB_HOST}"
+  echo "LOCKHAVEN_DB_SECRET_ARN=${DB_SECRET_ARN}"
   echo "POSTGRES_PASSWORD=${db_password}"
   echo "DATABASE_URL=postgresql://postgres:${encoded_password}@${DB_HOST}:5432/nms_vpn?sslmode=require"
 } >> "$tmp_file"

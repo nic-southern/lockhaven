@@ -1,0 +1,8 @@
+[Unit]
+Description=Lockhaven tunnel guard
+After=wg-quick@wg0.service docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lockhaven/scripts/tunnel-guard.sh
+TimeoutStartSec=50

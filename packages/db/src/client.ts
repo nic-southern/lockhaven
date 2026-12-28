@@ -3,10 +3,10 @@ import "dotenv/config"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
-const databaseUrl = process.env.DATABASE_URL
+import { databasePoolConfig } from "./connection"
 
 export const pool = new Pool({
-  ...(databaseUrl ? { connectionString: databaseUrl } : {}),
+  ...databasePoolConfig(),
   max: Number(process.env.PGPOOL_SIZE ?? 10),
 })
 

@@ -4,6 +4,8 @@ import { resolve } from "node:path"
 import { config } from "dotenv"
 import pg from "pg"
 
+import { scriptPoolConfig } from "./pool-config.mjs"
+
 config({ path: resolve(process.cwd(), "../../.env") })
 
 const email = process.env.ADMIN_EMAIL?.toLowerCase()
@@ -29,9 +31,7 @@ function hashPassword(value) {
   return `scrypt$${salt}$${derivedKey.toString("base64url")}`
 }
 
-const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-})
+const pool = new pg.Pool(await scriptPoolConfig())
 
 try {
   const userResult = await pool.query(
