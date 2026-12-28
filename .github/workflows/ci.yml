@@ -52,6 +52,9 @@ jobs:
 
       - run: pnpm build
 
+      # Needs the built packages.
+      - run: pnpm --filter @nms/worker test:start
+
       - run: bash scripts/check-bare-secrets.sh
 
       - uses: gitleaks/gitleaks-action@v2

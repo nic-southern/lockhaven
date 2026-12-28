@@ -9,7 +9,7 @@ import {
   SshSignRefusal,
   sshTrust,
   type SshSignerSettings,
-} from "@nms/api-contract"
+} from "@nms/api-contract/ssh-signer"
 import { db } from "@nms/db/client"
 import {
   localSshCertificateAuthority,
@@ -21,7 +21,8 @@ import { kmsSshCertificateAuthority } from "./ssh-signer-kms"
 
 /**
  * Signs SSH login certificates. It runs on its own so that only this process
- * needs access to the signing key.
+ * needs access to the signing key. Import from the narrow entry point only: the
+ * package index also starts the Console's login code, which needs its secrets.
  */
 
 const MAX_BODY_BYTES = 8 * 1024
