@@ -5,6 +5,8 @@ import * as React from "react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { IMAGING_TOKEN_DAYS, SHARED_IMAGING_TOKEN_DAYS } from "@nms/shared"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -82,8 +84,13 @@ function isEnrollmentTokenExpired(expiresAt: string | Date | null | undefined) {
   return new Date(expiresAt).getTime() <= Date.now()
 }
 
+function imagingExpiryHint(shared: boolean) {
+  const days = shared ? SHARED_IMAGING_TOKEN_DAYS : IMAGING_TOKEN_DAYS
+  return `Up to ${days} days from now. A new token without a date gets the full ${days}.`
+}
+
 function fromDatetimeLocal(value: string) {
-  return new Date(value)
+  return value ? new Date(value) : null
 }
 
 const tokenStatusVariant: Record<
@@ -506,7 +513,7 @@ export default function EnrollmentTokensPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         title="New token"
-        description="Set the organization, optional site, policy, and use limit. Leave site empty for imaging tokens that never expire until revoked."
+        description="Set the organization, optional site, policy, and use limit. Leave site empty for imaging tokens."
         className="sm:max-w-2xl"
         contentClassName="gap-4"
       >
@@ -569,21 +576,20 @@ export default function EnrollmentTokensPage() {
           </Label>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          {createSiteId ? (
-            <FormField label="Expires" htmlFor="token-create-expires">
-              <Input
-                id="token-create-expires"
-                type="datetime-local"
-                value={createExpiresAt}
-                onChange={(event) => setCreateExpiresAt(event.target.value)}
-              />
-            </FormField>
-          ) : (
-            <p className="text-sm text-muted-foreground sm:col-span-2">
-              Imaging tokens do not expire. Revoke them when they should stop
-              working.
-            </p>
-          )}
+          <FormField
+            label="Expires"
+            htmlFor="token-create-expires"
+            description={
+              createSiteId ? undefined : imagingExpiryHint(createSiteWide)
+            }
+          >
+            <Input
+              id="token-create-expires"
+              type="datetime-local"
+              value={createExpiresAt}
+              onChange={(event) => setCreateExpiresAt(event.target.value)}
+            />
+          </FormField>
           <FormField label="Max uses" htmlFor="token-create-max-uses">
             <Input
               id="token-create-max-uses"
@@ -599,7 +605,7 @@ export default function EnrollmentTokensPage() {
           <p className="text-sm text-muted-foreground">
             {createSiteId
               ? "Shared for this site until it expires or is revoked."
-              : "Shared imaging token for this organization until it is revoked. All Linux hosts get the same SSH key so you can reach every imaged device."}
+              : "Shared imaging token for this organization until it expires or is revoked. All Linux hosts get the same SSH key so you can reach every imaged device."}
           </p>
         ) : null}
         {!createSiteId && createOrganizationId && !createSiteWide ? (
@@ -622,9 +628,7 @@ export default function EnrollmentTokensPage() {
               siteId: createSiteId || null,
               siteWide: createSiteWide,
               routePolicyId: createRoutePolicyId || null,
-              expiresAt: createSiteId
-                ? fromDatetimeLocal(createExpiresAt)
-                : null,
+              expiresAt: fromDatetimeLocal(createExpiresAt),
               maxUses: createSiteWide ? 1 : Number(createMaxUses),
             })
           }}
@@ -745,21 +749,20 @@ export default function EnrollmentTokensPage() {
                 Reusable shared token
               </Label>
             </div>
-            {editSiteId ? (
-              <FormField label="Expires" htmlFor="token-edit-expires">
-                <Input
-                  id="token-edit-expires"
-                  type="datetime-local"
-                  value={editExpiresAt}
-                  onChange={(event) => setEditExpiresAt(event.target.value)}
-                />
-              </FormField>
-            ) : (
-              <p className="text-sm text-muted-foreground md:col-span-2">
-                Imaging tokens do not expire. Revoke them when they should stop
-                working.
-              </p>
-            )}
+            <FormField
+              label="Expires"
+              htmlFor="token-edit-expires"
+              description={
+                editSiteId ? undefined : imagingExpiryHint(editSiteWide)
+              }
+            >
+              <Input
+                id="token-edit-expires"
+                type="datetime-local"
+                value={editExpiresAt}
+                onChange={(event) => setEditExpiresAt(event.target.value)}
+              />
+            </FormField>
             <FormField label="Max uses" htmlFor="token-edit-max-uses">
               <Input
                 id="token-edit-max-uses"
@@ -774,7 +777,7 @@ export default function EnrollmentTokensPage() {
               <p className="text-sm text-muted-foreground md:col-span-2">
                 {editSiteId
                   ? "Shared for this site until it expires or is revoked."
-                  : "Shared imaging token for this organization until it is revoked."}
+                  : "Shared imaging token for this organization until it expires or is revoked."}
               </p>
             ) : null}
             <div className="rounded-lg border bg-muted/20 p-4 text-sm md:col-span-2">
@@ -815,9 +818,7 @@ export default function EnrollmentTokensPage() {
                     siteId: editSiteId || null,
                     siteWide: editSiteWide,
                     routePolicyId: editRoutePolicyId || null,
-                    expiresAt: editSiteId
-                      ? fromDatetimeLocal(editExpiresAt)
-                      : null,
+                    expiresAt: fromDatetimeLocal(editExpiresAt),
                     maxUses: editSiteWide ? 1 : Number(editMaxUses),
                   })
                 }}
