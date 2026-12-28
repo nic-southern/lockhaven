@@ -1,5 +1,6 @@
 import "dart:ui";
 
+import "package:flutter/services.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/screens/home.dart";
@@ -8,7 +9,7 @@ import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
 import "package:path_provider/path_provider.dart";
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
   final directory = await getApplicationSupportDirectory();
   await directory.create(recursive: true);
@@ -16,6 +17,11 @@ Future<void> main() async {
     Core(directory.path),
     Settings.open(directory.path),
   );
+  // Links that arrive while the app is already open.
+  const MethodChannel("lockhaven/links").setMethodCallHandler((call) async {
+    if (call.arguments case final String link) state.openUri(link);
+  });
+  if (arguments.firstOrNull case final link?) state.openUri(link);
   runApp(LockhavenApp(state));
   await state.start();
 }

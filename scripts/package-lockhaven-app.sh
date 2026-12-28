@@ -21,6 +21,8 @@ fi
 mkdir -p "$DIST_DIR"
 name="lockhaven-app-linux-$arch.tar.gz"
 tar -czf "$DIST_DIR/$name" --owner=0 --group=0 \
-  --transform 's,^\.,lockhaven-app,' -C "$bundle" .
+  --transform 's,^\.,lockhaven-app,' \
+  -C "$ROOT/apps/lockhaven-app/linux/packaging" ./install.sh ./lockhaven.svg \
+  -C "$bundle" .
 (cd "$DIST_DIR" && sha256sum "$name" >"$name.sha256")
 echo "Wrote $DIST_DIR/$name"

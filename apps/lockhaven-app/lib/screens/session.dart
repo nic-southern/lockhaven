@@ -164,21 +164,27 @@ class _LinkPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          height: 48,
+          height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           color: colors.surfaceContainer,
           child: Row(
             spacing: 8,
             children: [
-              Text(
-                link.service.label,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
               Expanded(
-                child: Text(
-                  link.reason,
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                  overflow: TextOverflow.ellipsis,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      link.reason.isEmpty
+                          ? link.service.label
+                          : "${link.service.label}: ${link.reason}",
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (link is ShellLink && link.login.isNotEmpty)
+                      _LoginUsed(link),
+                  ],
                 ),
               ),
               if (onAlone != null)
@@ -232,6 +238,33 @@ class _LinkPane extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Says how the device let the person in.
+class _LoginUsed extends StatelessWidget {
+  const _LoginUsed(this.link);
+
+  final ShellLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final missed = link.missedCertificate;
+    return Tooltip(
+      message: missed
+          ? "This device takes certificates, but this login did not use one."
+          : "How you signed in to this device",
+      child: Text(
+        missed ? "${link.login}, no certificate" : link.login,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: missed
+              ? theme.colorScheme.error
+              : theme.colorScheme.onSurfaceVariant,
+        ),
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }

@@ -162,7 +162,7 @@ func (c *core) do(in request) (any, error) {
 		c.mu.Unlock()
 		return key.Public()
 	case "shell.open":
-		return nil, c.openShell(in)
+		return c.openShell(in)
 	case "shell.forget":
 		return nil, c.hosts(in.DeviceID).Forget()
 	case "screen.open":
@@ -265,12 +265,13 @@ func (c *core) connect(in request, login func(context.Context, *tunnel.Tunnel) (
 	return err
 }
 
-func (c *core) openShell(in request) error {
+// openShell answers with how the device let the person in.
+func (c *core) openShell(in request) (used shell.Used, err error) {
 	c.mu.Lock()
 	key := c.keys[in.Session]
 	delete(c.keys, in.Session)
 	c.mu.Unlock()
-	return c.connect(in, func(ctx context.Context, t *tunnel.Tunnel) (closer, error) {
+	err = c.connect(in, func(ctx context.Context, t *tunnel.Tunnel) (closer, error) {
 		conn, err := dial(ctx, t, in.Address, in.Port)
 		if err != nil {
 			return nil, err
@@ -291,9 +292,11 @@ func (c *core) openShell(in request) error {
 		if err != nil {
 			return nil, err
 		}
+		used = s.Used
 		c.keep(in.Session, s)
 		return s, nil
 	})
+	return used, err
 }
 
 func (c *core) openScreen(in request) error {

@@ -21,6 +21,7 @@ import {
   endAccessSession,
   extendAccessSession,
   ownActiveTunnels,
+  revealSessionScreenPassword,
   startAccessSession,
 } from "../access-sessions"
 import { permissionForServiceType } from "../helpers"
@@ -198,6 +199,10 @@ export const accessSessionsRouter = createTRPCRouter({
   sshCertificate: permissionProcedure("device:view")
     .input(groupInput.extend({ publicKey: z.string().max(1000) }))
     .mutation(({ ctx, input }) => issueSessionSshCertificates(ctx, input)),
+  /** The saved VNC password for a device in the actor's own VNC session. */
+  screenPassword: permissionProcedure("device:start_vnc")
+    .input(groupInput.extend({ deviceId: z.string().uuid() }))
+    .mutation(({ ctx, input }) => revealSessionScreenPassword(ctx, input)),
   /**
    * Recent admin connections that no session covered, which stop working once
    * the tunnel requires sessions.

@@ -27,6 +27,7 @@ type object = map[string]any
 
 type session struct {
 	service string
+	device  string
 	expires time.Time
 }
 
@@ -34,6 +35,8 @@ type console struct {
 	vpn   *lab.Lab
 	ca    ssh.Signer
 	delay time.Duration
+	// password is the VNC password saved for every device.
+	password string
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -48,6 +51,7 @@ func main() {
 	sshTarget := flag.String("ssh", "127.0.0.1:22", "SSH server behind the device")
 	vncTarget := flag.String("vnc", "127.0.0.1:5900", "VNC server behind the device")
 	caFile := flag.String("ca", "", "write the public key that signs logins here, for TrustedUserCAKeys")
+	password := flag.String("password", "", "VNC password the Console has saved, if any")
 	delay := flag.Duration("delay", time.Second, "how long the VPN takes to open a new session")
 	flag.Parse()
 
@@ -62,7 +66,7 @@ func main() {
 	if *caFile != "" {
 		check(os.WriteFile(*caFile, ssh.MarshalAuthorizedKey(ca.PublicKey()), 0o644)) // #nosec G306 -- a public key
 	}
-	c := &console{vpn: vpn, ca: ca, delay: *delay, sessions: map[string]*session{}}
+	c := &console{vpn: vpn, ca: ca, delay: *delay, password: *password, sessions: map[string]*session{}}
 	go func() {
 		for range time.Tick(200 * time.Millisecond) {
 			c.sync()
@@ -179,6 +183,24 @@ func (c *console) call(procedure string, input object) (any, error) {
 	case "adminVpn.update":
 		c.profile["requireSessions"] = input["requireSessions"]
 		return c.profile, nil
+	case "accessSessions.active":
+		live := []object{}
+		for id, s := range c.sessions {
+			name := ""
+			for _, d := range devices() {
+				if d["id"] == s.device {
+					name, _ = d["displayName"].(string)
+				}
+			}
+			live = append(live, object{
+				"groupId": id, "serviceType": s.service, "reason": "Started in the lab", "isOwn": true,
+				"expiresAt": s.expires.UTC(), "tunnels": []any{c.profile["label"], "Another computer"},
+				"devices": []object{{
+					"deviceId": s.device, "deviceName": name, "address": lab.DeviceAddress, "port": ports[s.service],
+				}},
+			})
+		}
+		return live, nil
 	case "accessSessions.start":
 		service, _ := input["serviceType"].(string)
 		if ports[service] == 0 || input["reason"] == "" {
@@ -189,14 +211,14 @@ func (c *console) call(procedure string, input object) (any, error) {
 		}
 		c.next++
 		group = fmt.Sprintf("lab-%d", c.next)
-		s := &session{service: service, expires: time.Now().Add(length)}
+		s := &session{service: service, device: targetDevice(input), expires: time.Now().Add(length)}
 		c.sessions[group] = s
 		log.Printf("session %s: %s for %v", group, service, length)
 		return object{
 			"status": "active", "groupId": group, "expiresAt": s.expires.UTC(),
 			"devices": []object{{"address": lab.DeviceAddress, "port": ports[service]}},
 		}, nil
-	case "accessSessions.extend", "accessSessions.end", "accessSessions.sshCertificate":
+	case "accessSessions.extend", "accessSessions.end", "accessSessions.sshCertificate", "accessSessions.screenPassword":
 		s := c.sessions[group]
 		if s == nil {
 			return nil, fmt.Errorf("this session already ended")
@@ -209,6 +231,14 @@ func (c *console) call(procedure string, input object) (any, error) {
 			delete(c.sessions, group)
 			log.Printf("session %s ended", group)
 			return object{"ended": 1}, nil
+		case "accessSessions.screenPassword":
+			if s.service != "vnc" {
+				return nil, fmt.Errorf("this is not a VNC session")
+			}
+			if c.password == "" {
+				return object{"password": nil}, nil
+			}
+			return object{"password": c.password}, nil
 		}
 		text, _ := input["publicKey"].(string)
 		key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
@@ -229,6 +259,16 @@ func (c *console) call(procedure string, input object) (any, error) {
 	return nil, fmt.Errorf("the stand-in Console does not have %s", procedure)
 }
 
+func targetDevice(input object) string {
+	target, _ := input["target"].(map[string]any)
+	ids, _ := target["deviceIds"].([]any)
+	if len(ids) == 0 {
+		return ""
+	}
+	id, _ := ids[0].(string)
+	return id
+}
+
 func devices() []object {
 	row := func(id, name, site, version, state string, more object) object {
 		device := object{
@@ -243,10 +283,10 @@ func devices() []object {
 		return device
 	}
 	return []object{
-		row("d1", "Cabinet 03", "North Hall", "Debian 13", "online", object{"sshCertificatesEnabled": true}),
-		row("d2", "Cabinet 04", "North Hall", "Debian 13", "online", nil),
-		row("d3", "Cabinet 05", "North Hall", "Debian 13", "offline", nil),
-		row("d4", "Demo Cabinet", "Warehouse", "Debian 13", "online", object{"assetTag": "LH-0042"}),
-		row("d5", "Bench PC", "Warehouse", "Debian 13", "online", object{"infrastructure": true}),
+		row("00000000-0000-4000-8000-000000000001", "Cabinet 03", "North Hall", "Debian 13", "online", object{"sshCertificatesEnabled": true}),
+		row("00000000-0000-4000-8000-000000000002", "Cabinet 04", "North Hall", "Debian 13", "online", nil),
+		row("00000000-0000-4000-8000-000000000003", "Cabinet 05", "North Hall", "Debian 13", "offline", nil),
+		row("00000000-0000-4000-8000-000000000004", "Demo Cabinet", "Warehouse", "Debian 13", "online", object{"assetTag": "LH-0042"}),
+		row("00000000-0000-4000-8000-000000000005", "Bench PC", "Warehouse", "Debian 13", "online", object{"infrastructure": true}),
 	}
 }

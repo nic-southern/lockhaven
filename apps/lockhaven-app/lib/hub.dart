@@ -6,6 +6,44 @@ import "dart:math";
 import "package:http/http.dart" as http;
 import "package:url_launcher/url_launcher.dart";
 
+/// A live session as the hub knows it. It can cover several devices.
+class HubSession {
+  const HubSession({
+    required this.groupId,
+    required this.service,
+    required this.reason,
+    required this.expiresAt,
+    required this.tunnels,
+    required this.devices,
+  });
+
+  factory HubSession.fromJson(Map<String, dynamic> json) => HubSession(
+        groupId: json["groupId"] as String,
+        service: json["serviceType"] as String,
+        reason: json["reason"] as String? ?? "",
+        expiresAt: DateTime.parse(json["expiresAt"] as String),
+        tunnels: (json["tunnels"] as List<dynamic>).cast<String>(),
+        devices: [
+          for (final row in json["devices"] as List<dynamic>)
+            (
+              id: row["deviceId"] as String,
+              name: row["deviceName"] as String? ?? "",
+              address: row["address"] as String,
+              port: row["port"] as int,
+            ),
+        ],
+      );
+
+  final String groupId;
+  final String service;
+  final String reason;
+  final DateTime expiresAt;
+
+  /// Names of the VPN profiles that may use it.
+  final List<String> tunnels;
+  final List<({String id, String name, String address, int port})> devices;
+}
+
 class HubException implements Exception {
   HubException(this.message, {this.status});
 
@@ -117,6 +155,13 @@ class Access {
   final DateTime expiresAt;
   final String address;
   final int port;
+
+  Access until(DateTime end) => Access(
+        groupId: groupId,
+        expiresAt: end,
+        address: address,
+        port: port,
+      );
 }
 
 /// The hub accepted the request but a person has to approve it first.
@@ -263,6 +308,13 @@ class Hub {
     );
   }
 
+  /// The person's own live sessions, wherever they were started.
+  Future<List<HubSession>> sessions() async => [
+        for (final row in await _read("accessSessions.active") as List<dynamic>)
+          if (row["isOwn"] == true)
+            HubSession.fromJson(row as Map<String, dynamic>),
+      ];
+
   Future<DateTime> extend(String groupId, int minutes) async {
     final data = await _write("accessSessions.extend", {
       "groupId": groupId,
@@ -280,6 +332,16 @@ class Hub {
       "publicKey": publicKey,
     });
     return (data["certificates"] as List<dynamic>).cast<String>();
+  }
+
+  /// The VNC password the Console has saved for a device in this session, or
+  /// null when it has none.
+  Future<String?> screenPassword(String groupId, String deviceId) async {
+    final data = await _write("accessSessions.screenPassword", {
+      "groupId": groupId,
+      "deviceId": deviceId,
+    });
+    return data["password"] as String?;
   }
 
   Future<void> signOut() => _reach(

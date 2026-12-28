@@ -9,6 +9,7 @@ import {
   accessSessions,
   adminVpnProfiles,
   devices,
+  managementServiceCredentials,
   managementServices,
   sites,
   vpnIdentities,
@@ -26,6 +27,7 @@ import {
   type AccessSessionServiceType,
   type AccessSessionSource,
 } from "@nms/shared"
+import { decryptSecret } from "@nms/remote-access"
 import { normalizeVpnIpv4 } from "@nms/vpn"
 
 import { requireActor } from "./access"
@@ -582,6 +584,93 @@ export async function extendAccessSession(
   })
   await announceAccessChange()
   return { groupId: input.groupId, expiresAt }
+}
+
+/**
+ * The saved VNC password of a device in one of the actor's own live VNC
+ * sessions, or null when none is saved. Each release is audited.
+ */
+export async function revealSessionScreenPassword(
+  ctx: ApiContext,
+  input: { groupId: string; deviceId: string },
+  now = new Date()
+) {
+  const actor = requireActor(ctx.actor)
+  const row = (await loadLiveGroup(ctx, input.groupId, now)).find(
+    ({ session }) =>
+      session.deviceId === input.deviceId &&
+      session.userId === actor.id &&
+      session.serviceType === "vnc"
+  )
+  if (!row) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "This VNC session has ended. Start a new one.",
+    })
+  }
+  // Access may have been taken away since the session started.
+  if (
+    !mayStart(ctx, "vnc", rowDevice(row)) ||
+    (row.infrastructure && !hasPlatformWideAccess(actor))
+  ) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "You no longer have access to this device.",
+    })
+  }
+
+  const [saved] = await ctx.db
+    .select({
+      serviceId: managementServices.id,
+      ciphertext: managementServiceCredentials.passwordCiphertext,
+      iv: managementServiceCredentials.passwordIv,
+      authTag: managementServiceCredentials.passwordAuthTag,
+    })
+    .from(managementServices)
+    .innerJoin(
+      managementServiceCredentials,
+      eq(
+        managementServiceCredentials.managementServiceId,
+        managementServices.id
+      )
+    )
+    .where(
+      and(
+        eq(managementServices.deviceId, input.deviceId),
+        eq(managementServices.serviceType, "vnc"),
+        eq(managementServices.port, row.session.port),
+        eq(managementServices.enabled, true)
+      )
+    )
+    .orderBy(asc(managementServices.createdAt))
+    .limit(1)
+  if (!saved) return { password: null }
+
+  const key = process.env.REMOTE_CREDENTIALS_KEY
+  if (!key) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Missing remote credential secret",
+    })
+  }
+  const password = decryptSecret(saved, key)
+  await writeAuditEvents(ctx, [
+    {
+      eventType: "credential_revealed",
+      organizationId: row.organizationId,
+      siteId: row.siteId,
+      deviceId: input.deviceId,
+      eventData: {
+        accessSessionId: row.session.id,
+        groupId: input.groupId,
+        serviceId: saved.serviceId,
+        serviceType: "vnc",
+        secretKind: "vnc_password",
+        via: "access_session",
+      },
+    },
+  ])
+  return { password }
 }
 
 async function endRows(

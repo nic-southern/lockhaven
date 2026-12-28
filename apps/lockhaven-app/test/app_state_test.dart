@@ -7,6 +7,7 @@ import "package:http/testing.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/hub.dart";
+import "package:lockhaven_app/link.dart";
 import "package:lockhaven_app/session.dart";
 
 class FakeCore implements Core {
@@ -16,6 +17,7 @@ class FakeCore implements Core {
   final requests = <String, Map<String, Object?>>{};
   Map<String, List<String>> failures = {};
   bool keyring = true;
+  Object? login;
   int _next = 0;
 
   @override
@@ -53,6 +55,8 @@ class FakeCore implements Core {
         secrets.remove(fields["name"]);
       case "shell.key":
         return "ssh-ed25519 AAAA";
+      case "shell.open":
+        return login;
     }
     return null;
   }
@@ -81,6 +85,9 @@ void main() {
   late List<Map<String, Object?>> profiles;
   late Map<String, Object?> started;
   late Directory folder;
+  String? savedPassword;
+  late List<Map<String, Object?>> active;
+  late List<Map<String, Object?>> rows;
 
   Future<AppState> signedIn() async {
     core.secrets["login"] = jsonEncode(
@@ -103,7 +110,8 @@ void main() {
         ),
       );
       final data = switch (name) {
-        "devices.list" => <Object>[],
+        "devices.list" => rows,
+        "accessSessions.active" => active,
         "adminVpn.list" => profiles,
         "adminVpn.create" || "adminVpn.reissue" => {
             "profile": {"id": "p1"},
@@ -113,6 +121,7 @@ void main() {
         "accessSessions.sshCertificate" => {
             "certificates": ["certificate"],
           },
+        "accessSessions.screenPassword" => {"password": savedPassword},
         _ => <String, Object>{},
       };
       return http.Response(
@@ -150,6 +159,9 @@ void main() {
     core = FakeCore();
     calls = [];
     profiles = [];
+    savedPassword = null;
+    active = [];
+    rows = [];
     folder = Directory.systemTemp.createTempSync("lockhaven-app-test");
     addTearDown(() => folder.deleteSync(recursive: true));
     started = {
@@ -233,6 +245,55 @@ void main() {
     expect(names().where((name) => name == "accessSessions.start").length, 1);
   });
 
+  test("the password saved in the Console is used without asking", () async {
+    core.failures = {
+      "screen.open": ["password"],
+    };
+    savedPassword = "from the hub";
+    final link = await open(await signedIn(), Service.vnc);
+    expect(link.phase, Phase.open);
+    expect(core.requests["screen.open"]!["password"], "from the hub");
+    final asked =
+        calls.singleWhere((c) => c.$1 == "accessSessions.screenPassword");
+    expect(asked.$2, {"groupId": "g1", "deviceId": "d1"});
+    final settings = File("${folder.path}/settings.json").readAsStringSync();
+    expect(settings, isNot(contains("from the hub")));
+  });
+
+  test("a saved password that no longer works is asked for once", () async {
+    core.failures = {
+      "screen.open": ["password", "password", "password"],
+    };
+    savedPassword = "old";
+    final state = await signedIn();
+    final link = await open(state, Service.vnc);
+    expect(link.phase, Phase.needsPassword);
+    await state.submitPassword(link, "wrong");
+    expect(link.phase, Phase.needsPassword);
+    await state.submitPassword(link, "right");
+    expect(link.phase, Phase.open);
+    expect(
+      names().where((n) => n == "accessSessions.screenPassword").length,
+      1,
+    );
+  });
+
+  test("a screen without a password never asks the Console for one", () async {
+    await open(await signedIn(), Service.vnc);
+    expect(names(), isNot(contains("accessSessions.screenPassword")));
+  });
+
+  test("the login that was used is shown", () async {
+    core.login = {"method": "key", "key": "laptop"};
+    final link = await open(await signedIn(), Service.ssh) as ShellLink;
+    expect(link.login, "Key laptop");
+    expect(link.missedCertificate, isTrue);
+    core.login = {"method": "certificate"};
+    final other = await open(await signedIn(), Service.ssh) as ShellLink;
+    expect(other.login, "Certificate");
+    expect(other.missedCertificate, isFalse);
+  });
+
   test("a device that never answers is tried twice", () async {
     core.failures = {
       "shell.open": ["no_answer", "no_answer"],
@@ -285,6 +346,155 @@ void main() {
     expect(link.phase, Phase.failed);
     expect(link.message, contains("approval"));
     expect(core.asked, isNot(contains("shell.open")));
+  });
+
+  Map<String, Object?> elsewhere({bool here = true}) => {
+        "groupId": "g9",
+        "serviceType": "ssh",
+        "reason": "From the Console",
+        "isOwn": true,
+        "expiresAt": DateTime.now()
+            .add(const Duration(minutes: 20))
+            .toUtc()
+            .toIso8601String(),
+        "tunnels": [
+          "Laptop",
+          if (here) "Lockhaven app on ${Platform.localHostname}",
+        ],
+        "devices": [
+          {
+            "deviceId": "d1",
+            "deviceName": "Cabinet 03",
+            "address": "10.99.0.10",
+            "port": 22,
+          },
+        ],
+      };
+
+  test("sessions started somewhere else are listed and can be used", () async {
+    active = [
+      elsewhere(),
+      {...elsewhere(), "groupId": "g8", "isOwn": false},
+    ];
+    final state = await signedIn();
+    await pumpEventQueue();
+    final session = state.otherSessions.single;
+    expect(session.groupId, "g9");
+    expect(state.covers(session), isTrue);
+
+    await state.join(session, device);
+    final link = state.links.single;
+    expect(link.phase, Phase.open);
+    expect(core.requests["shell.open"]!["address"], "10.99.0.10");
+    expect(names(), isNot(contains("accessSessions.start")));
+    expect(state.otherSessions, isEmpty);
+
+    // Leaving the app must not end what was started somewhere else.
+    await state.endAll();
+    expect(link.phase, Phase.ended);
+    expect(names(), isNot(contains("accessSessions.end")));
+    expect(state.otherSessions.single.groupId, "g9");
+    await state.endOther(state.otherSessions.single);
+    expect(calls.last.$2, {"groupId": "g9"});
+    expect(state.otherSessions, isEmpty);
+  });
+
+  test("a session of another computer can't be used here", () async {
+    active = [elsewhere(here: false)];
+    final state = await signedIn();
+    await pumpEventQueue();
+    expect(state.covers(state.otherSessions.single), isFalse);
+  });
+
+  test("a session changed in the Console changes here", () async {
+    final state = await signedIn();
+    await pumpEventQueue();
+    final link = await open(state, Service.ssh);
+    final longer = DateTime.now().add(const Duration(hours: 2)).toUtc();
+    active = [
+      {
+        ...elsewhere(),
+        "groupId": "g1",
+        "expiresAt": longer.toIso8601String(),
+      },
+    ];
+    await state.refresh();
+    expect(link.access!.expiresAt, longer);
+    active = [];
+    await state.refresh();
+    expect(link.phase, Phase.ended);
+    expect(link.canReconnect(DateTime.now()), isFalse);
+  });
+
+  group("a link from the Console", () {
+    const id = "00000000-0000-4000-8000-000000000001";
+    String link({
+      String hub = "https://console.example",
+      String device = id,
+      String service = "ssh",
+    }) =>
+        "lockhaven://connect?hub=${Uri.encodeComponent(hub)}"
+        "&device=$device&service=$service";
+
+    setUp(() {
+      rows = [
+        {
+          "id": id,
+          "organizationId": "o1",
+          "displayName": "Cabinet 03",
+          "connectivity": "online",
+        },
+      ];
+    });
+
+    test("names a device but never connects by itself", () async {
+      final state = await signedIn();
+      state.openUri(link(service: "vnc"));
+      await pumpEventQueue();
+      final asked = state.takeAsked()!;
+      expect(asked.$1.name, "Cabinet 03");
+      expect(asked.$2, Service.vnc);
+      expect(state.takeAsked(), isNull);
+      expect(names(), isNot(contains("accessSessions.start")));
+    });
+
+    test("waits for the sign-in", () async {
+      final state = AppState(core, Settings.open(folder.path));
+      addTearDown(state.dispose);
+      await state.start();
+      state.openUri(link());
+      expect(state.takeAsked(), isNull);
+      expect(state.takeLinkProblem(), isNull);
+    });
+
+    test("is refused for another Console or an unknown device", () async {
+      final state = await signedIn();
+      await pumpEventQueue();
+      for (final wrong in [
+        link(hub: "https://other.example"),
+        link(device: id.replaceFirst("1", "2", 30)),
+      ]) {
+        state.openUri(wrong);
+        expect(state.takeAsked(), isNull);
+        expect(state.takeLinkProblem(), isNotNull);
+      }
+    });
+
+    test("is ignored when it isn't well formed", () {
+      for (final wrong in [
+        "",
+        "--help",
+        "https://console.example",
+        "lockhaven://other?device=$id",
+        link(device: "1; reboot"),
+        link(service: "rdp"),
+        link(hub: "javascript:alert(1)"),
+        "${link()}%zz%",
+      ]) {
+        expect(ConnectLink.parse(wrong), isNull, reason: wrong);
+      }
+      expect(ConnectLink.parse(link())?.deviceId, id);
+    });
   });
 
   test("signing out removes what was saved", () async {
