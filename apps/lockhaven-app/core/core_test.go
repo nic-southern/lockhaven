@@ -258,6 +258,9 @@ func TestLoginFailuresAndHostKeys(t *testing.T) {
 	l := startLab(t)
 	first, second := serveSSH(t, ca.PublicKey(), newSigner(t)), serveSSH(t, ca.PublicKey(), newSigner(t))
 	c := newClient(t)
+	// Not the agents of whoever runs this test.
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", "")
 	t.Setenv("SSH_AUTH_SOCK", "")
 	open := request{
 		Do: "shell.open", Session: 1, DeviceID: "a", Address: lab.DeviceAddress, Port: 22,

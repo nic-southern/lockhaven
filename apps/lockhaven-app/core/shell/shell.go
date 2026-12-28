@@ -124,7 +124,11 @@ func (l Login) keys(used *Used) ([]ssh.Signer, func()) {
 		if err != nil {
 			continue
 		}
+		// One that never answers must not hold up the login. Signing gets all
+		// the time it needs, since it may wait for the person.
+		_ = c.SetDeadline(time.Now().Add(agentTimeout))
 		held := agentSigners(agent.NewClient(c), used)
+		_ = c.SetDeadline(time.Time{})
 		if len(held) == 0 {
 			_ = c.Close()
 			continue
@@ -133,6 +137,8 @@ func (l Login) keys(used *Used) ([]ssh.Signer, func()) {
 	}
 	return nil, func() {}
 }
+
+const agentTimeout = 2 * time.Second
 
 // agentSockets is where an SSH agent may listen. An app started from the menu
 // or a link often doesn't get SSH_AUTH_SOCK, which many shells set themselves,

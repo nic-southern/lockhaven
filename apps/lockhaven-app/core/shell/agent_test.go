@@ -79,6 +79,15 @@ func TestAgentIsFoundWithoutTheShell(t *testing.T) {
 	if got := used(); got != "desktop" {
 		t.Fatalf("used %q", got)
 	}
+	// Nor may one that takes the call and stays silent.
+	silent, err := net.Listen("unix", filepath.Join(run, "ssh-agent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = silent.Close() }()
+	if got := used(); got != "desktop" {
+		t.Fatalf("used %q after a silent agent", got)
+	}
 	serveAgent(t, filepath.Join(folder, "own"), "own")
 	t.Setenv("SSH_AUTH_SOCK", filepath.Join(folder, "own"))
 	if got := used(); got != "own" {
