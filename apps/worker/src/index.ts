@@ -4,7 +4,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import net from "node:net"
 
-import { Queue, Worker } from "bullmq"
+import { type Job, Queue, Worker } from "bullmq"
 import Redis from "ioredis"
 import { inArray, isNotNull, lt, lte } from "drizzle-orm"
 
@@ -1054,6 +1054,12 @@ const schedules: Array<{ name: string; everyMs: number }> = [
   { name: "prune-history", everyMs: 60 * 60 * 1000 },
 ]
 
+/**
+ * Jobs that enforce access run on their own queue, one at a time, so slow
+ * work such as deliveries can never hold back a revocation.
+ */
+const accessJobNames = new Set(["reconcile-vpn", "refresh-sessions"])
+
 const everyMsByName = new Map(
   schedules.map((schedule) => [schedule.name, schedule.everyMs])
 )
@@ -1083,18 +1089,27 @@ async function clearLegacyBacklog(queue: Queue) {
 }
 
 async function main() {
-  const queue = new Queue("management-maintenance", {
+  const queueOptions = {
     connection,
     defaultJobOptions: {
       removeOnComplete: true,
       removeOnFail: { count: 200 },
     },
-  })
+  }
+  const queue = new Queue("management-maintenance", queueOptions)
+  const accessQueue = new Queue("access-control", queueOptions)
 
   await clearLegacyBacklog(queue)
+  await clearLegacyBacklog(accessQueue)
+
+  for (const name of accessJobNames) {
+    // Earlier releases scheduled these on the shared queue.
+    await queue.removeJobScheduler(name)
+  }
 
   for (const schedule of schedules) {
-    await queue.upsertJobScheduler(
+    const target = accessJobNames.has(schedule.name) ? accessQueue : queue
+    await target.upsertJobScheduler(
       schedule.name,
       { every: schedule.everyMs },
       { name: schedule.name, data: {} }
@@ -1102,103 +1117,103 @@ async function main() {
     await heartbeatStore.seed(schedule.name, schedule.everyMs)
   }
 
-  const worker = new Worker(
-    "management-maintenance",
-    async (job) => {
-      const startedAt = Date.now()
-      const everyMs = everyMsByName.get(job.name) ?? null
-      try {
-        switch (job.name) {
-          case "reconcile-vpn":
-            await reconcileVpnPeers()
-            break
-          case "refresh-services":
-            await refreshServiceHealth()
-            break
-          case "refresh-sessions":
-            await refreshRemoteSessions()
-            break
-          case "flow-ingest":
-            await ingestFlows(flowCursorStore)
-            break
-          case "notify":
-            await processNotificationDeliveries()
-            break
-          case "log-export":
-            await runLogExport()
-            break
-          case "escalate-alerts":
-            await runEscalateAlerts()
-            break
-          case "rollup-connections":
-            await rollupConnections()
-            break
-          case "rollup-uptime":
-            await rollupUptime()
-            break
-          case "send-report-schedules":
-            await sendReportSchedules()
-            break
-          case "evaluate-agent-versions":
-            await evaluateAgentVersions()
-            break
-          case "evaluate-warranties":
-            await evaluateWarranties()
-            break
-          case "evaluate-venue-health":
-            await evaluateVenueHealth()
-            break
-          case "run-playbooks":
-            await evaluatePlaybooks(db)
-            break
-          case "after-hours-runs":
-            await evaluateAfterHoursSites(db, siteOpenStateStore)
-            break
-          case "prune-history":
-            await pruneHistory()
-            break
-          default:
-            break
-        }
-        await heartbeatStore.recordCompletion({
-          name: job.name,
-          durationMs: Date.now() - startedAt,
-          everyMs,
-        })
-      } catch (error) {
-        await heartbeatStore.recordFailure({
-          name: job.name,
-          durationMs: Date.now() - startedAt,
-          everyMs,
-        })
-        throw error
-      } finally {
-        // Health bookkeeping must never turn a finished job into a failure.
-        try {
-          await heartbeatStore.recordQueue(queue)
-          if (job.name === "flow-ingest") {
-            await heartbeatStore.recordFlowLog(flowLogPath)
-          }
-        } catch (error) {
-          console.warn("worker health bookkeeping failed", job.name, error)
-        }
+  const processJob = async (job: Job) => {
+    const startedAt = Date.now()
+    const everyMs = everyMsByName.get(job.name) ?? null
+    try {
+      switch (job.name) {
+        case "reconcile-vpn":
+          await reconcileVpnPeers()
+          break
+        case "refresh-services":
+          await refreshServiceHealth()
+          break
+        case "refresh-sessions":
+          await refreshRemoteSessions()
+          break
+        case "flow-ingest":
+          await ingestFlows(flowCursorStore)
+          break
+        case "notify":
+          await processNotificationDeliveries()
+          break
+        case "log-export":
+          await runLogExport()
+          break
+        case "escalate-alerts":
+          await runEscalateAlerts()
+          break
+        case "rollup-connections":
+          await rollupConnections()
+          break
+        case "rollup-uptime":
+          await rollupUptime()
+          break
+        case "send-report-schedules":
+          await sendReportSchedules()
+          break
+        case "evaluate-agent-versions":
+          await evaluateAgentVersions()
+          break
+        case "evaluate-warranties":
+          await evaluateWarranties()
+          break
+        case "evaluate-venue-health":
+          await evaluateVenueHealth()
+          break
+        case "run-playbooks":
+          await evaluatePlaybooks(db)
+          break
+        case "after-hours-runs":
+          await evaluateAfterHoursSites(db, siteOpenStateStore)
+          break
+        case "prune-history":
+          await pruneHistory()
+          break
+        default:
+          break
       }
-    },
-    {
-      connection,
-      concurrency: 4,
+      await heartbeatStore.recordCompletion({
+        name: job.name,
+        durationMs: Date.now() - startedAt,
+        everyMs,
+      })
+    } catch (error) {
+      await heartbeatStore.recordFailure({
+        name: job.name,
+        durationMs: Date.now() - startedAt,
+        everyMs,
+      })
+      throw error
+    } finally {
+      // Health bookkeeping must never turn a finished job into a failure.
+      try {
+        await heartbeatStore.recordQueue(queue)
+        if (job.name === "flow-ingest") {
+          await heartbeatStore.recordFlowLog(flowLogPath)
+        }
+      } catch (error) {
+        console.warn("worker health bookkeeping failed", job.name, error)
+      }
     }
-  )
+  }
 
-  worker.on("completed", (job) => {
-    const durationMs =
-      job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : 0
-    console.info("completed", job.name, `${durationMs}ms`)
-  })
+  const workers = [
+    new Worker(queue.name, processJob, { connection, concurrency: 4 }),
+    new Worker(accessQueue.name, processJob, { connection, concurrency: 1 }),
+  ]
 
-  worker.on("failed", (job, error) => {
-    console.error("failed", job?.name, error)
-  })
+  for (const worker of workers) {
+    worker.on("completed", (job) => {
+      const durationMs =
+        job.finishedOn && job.processedOn ? job.finishedOn - job.processedOn : 0
+      console.info("completed", job.name, `${durationMs}ms`)
+    })
+
+    worker.on("failed", (job, error) => {
+      console.error("failed", job?.name, error)
+    })
+  }
 }
 
 main().catch((error) => {

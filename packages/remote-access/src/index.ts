@@ -581,8 +581,8 @@ class GuacamoleConnectionStore {
           MIN(h.start_date) AS first_start,
           MAX(h.end_date) AS last_end,
           COUNT(*) FILTER (WHERE h.end_date IS NULL) AS open_count
-        FROM [REDACTED]_connection c
-        LEFT JOIN [REDACTED]_connection_history h ON h.connection_id = c.connection_id
+        FROM guacamole_connection c
+        LEFT JOIN guacamole_connection_history h ON h.connection_id = c.connection_id
         WHERE c.connection_name = ANY($1::text[])
         GROUP BY c.connection_name
       `,

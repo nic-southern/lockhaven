@@ -409,9 +409,9 @@ test("looks up session history by connection name", async () => {
 
   const provider = new GuacamoleRemoteAccessProvider( // pragma: allowlist secret
     {
-      baseUrl: "https://guac.example.com/[REDACTED]/",
+      baseUrl: "https://guac.example.com/guacamole/",
       databaseUrl:
-        "postgresql://[REDACTED]:replace_me@[REDACTED]-db:5432/[REDACTED]_db",
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
     },
     pool
   )
@@ -445,9 +445,9 @@ test("omits recording parameters when SESSION_RECORDING_ROOT is empty", async ()
   const pool = { connect: async () => client } as unknown as Pool
   const provider = new GuacamoleRemoteAccessProvider( // pragma: allowlist secret
     {
-      baseUrl: "https://guac.example.com/[REDACTED]/",
+      baseUrl: "https://guac.example.com/guacamole/",
       databaseUrl:
-        "postgresql://[REDACTED]:replace_me@[REDACTED]-db:5432/[REDACTED]_db",
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
     },
     pool
   )
@@ -580,4 +580,26 @@ test("retires a connection only after two stale passes", async () => {
   assert.deepEqual(retired, [])
   assert.deepEqual(await provider.retireStaleConnections(isOpen), ["nms-ended"])
   assert.deepEqual(retired, [2])
+})
+
+test("looks up session activity in the gateway tables", async () => {
+  let statement = ""
+  const pool = {
+    query: async (text: string) => {
+      statement = text
+      return { rows: [] }
+    },
+  } as unknown as Pool
+  const provider = new GuacamoleRemoteAccessProvider(
+    {
+      baseUrl: "https://guac.example.com/guacamole/",
+      databaseUrl:
+        "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
+    },
+    pool
+  )
+
+  await provider.getSessionActivity(["nms-a"])
+  assert.match(statement, /FROM guacamole_connection c\s/)
+  assert.match(statement, /JOIN guacamole_connection_history h\s/)
 })
