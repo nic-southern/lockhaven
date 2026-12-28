@@ -1,5 +1,7 @@
 # Signs SSH session certificates. Devices trust its public half, so losing the
 # key means visiting them with the recovery key.
+# KMS cannot rotate signing keys automatically.
+# nosemgrep: terraform.aws.security.aws-kms-no-rotation.aws-kms-no-rotation
 resource "aws_kms_key" "ssh_certificates" {
   count = var.ssh_certificate_key ? 1 : 0
 

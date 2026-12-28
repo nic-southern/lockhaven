@@ -71,6 +71,8 @@ type ServiceAllow struct {
 }
 
 func spawnDetached(file string, args []string) error {
+	// Callers pass fixed programs, and arguments do not go through a shell.
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	cmd := exec.Command(file, args...)
 	cmd.Stdout = nil
 	cmd.Stderr = nil
