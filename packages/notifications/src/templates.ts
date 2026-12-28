@@ -14,6 +14,8 @@ export type RenderedMail = {
 }
 
 function escapeHtml(value: string) {
+  // Escapes text for our own templates; no HTML from outside is kept.
+  // nosemgrep: javascript.audit.detect-replaceall-sanitization.detect-replaceall-sanitization
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

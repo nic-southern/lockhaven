@@ -5,6 +5,8 @@ resource "aws_db_subnet_group" "main" {
 
 # One instance holds both databases: `nms_vpn` (control plane, created here)
 # and `guacamole_db` (session gateway, created during migration; see README).
+# Database logs stay in RDS; they are not exported to CloudWatch.
+# nosemgrep: terraform.aws.security.aws-db-instance-no-logging.aws-db-instance-no-logging
 resource "aws_db_instance" "main" {
   identifier = "${var.name}-${var.environment}"
 

@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Wait a week before taking a newly published version. For an urgent security
+# fix, list the package under minimumReleaseAgeExclude.
+minimumReleaseAge: 10080
+# Refuse versions published with weaker proof of origin than earlier ones.
+trustPolicy: no-downgrade
+# Only direct dependencies may come from git or tarball URLs.
+blockExoticSubdeps: true
