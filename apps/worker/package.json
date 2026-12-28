@@ -8,7 +8,7 @@
     "start": "node dist/apps/worker/src/index.js",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:start": "tsx --test src/**/*.test.ts"
+    "test": "tsx --test src/**/*.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "^3.1197.0",
