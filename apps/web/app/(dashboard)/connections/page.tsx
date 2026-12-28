@@ -10,6 +10,8 @@ import { PageHeader } from "@/components/dashboard/page-header"
 import { StatStrip } from "@/components/dashboard/stat-strip"
 import { ServicesTable } from "@/components/sessions/services-table"
 import { SessionsTable } from "@/components/sessions/sessions-table"
+import { TimedSessionsCard } from "@/components/sessions/timed-sessions-card"
+import { UnprovisionedCard } from "@/components/sessions/unprovisioned-card"
 import { trpc } from "@/lib/trpc"
 
 const tabs = ["sessions", "services"] as const
@@ -93,6 +95,9 @@ function ConnectionsContent() {
           },
         ]}
       />
+
+      <TimedSessionsCard />
+      <UnprovisionedCard />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList

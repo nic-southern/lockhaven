@@ -66,6 +66,9 @@ import {
   type SiteContact,
   type TicketPriority,
   type TicketStatus,
+  type AccessSessionServiceType,
+  type AccessSessionSource,
+  type AccessSessionStatus,
 } from "@nms/shared"
 
 export const statusEnum = pgEnum("device_status", deviceStatuses)
@@ -720,6 +723,8 @@ export const adminVpnProfiles = pgTable(
     allowSameUserAccess: boolean("allow_same_user_access")
       .notNull()
       .default(false),
+    /** Devices are reachable from this tunnel only while a session is live. */
+    requireSessions: boolean("require_sessions").notNull().default(false),
     lastHandshakeAt: timestamp("last_handshake_at", { withTimezone: true }),
     latestEndpoint: text("latest_endpoint"),
     rxBytes: bigint("rx_bytes", { mode: "number" }).notNull().default(0),
@@ -933,6 +938,63 @@ export const accessRequests = pgTable(
       table.status
     ),
     deviceIdx: index("access_requests_device_idx").on(
+      table.deviceId,
+      table.status
+    ),
+  })
+)
+
+/**
+ * Timed access from one admin tunnel to one port on one device. Sessions
+ * started together for several devices share a `groupId`.
+ */
+export const accessSessions = pgTable(
+  "access_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id").notNull(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    adminProfileId: uuid("admin_profile_id")
+      .notNull()
+      .references(() => adminVpnProfiles.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    serviceType: text("service_type")
+      .$type<AccessSessionServiceType>()
+      .notNull(),
+    port: integer("port").notNull(),
+    reason: text("reason"),
+    source: text("source").$type<AccessSessionSource>().notNull(),
+    status: text("status")
+      .$type<AccessSessionStatus>()
+      .notNull()
+      .default("active"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    maxExpiresAt: timestamp("max_expires_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    endedByUserId: text("ended_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    statusIdx: index("access_sessions_status_idx").on(
+      table.status,
+      table.expiresAt
+    ),
+    groupIdx: index("access_sessions_group_idx").on(table.groupId),
+    deviceIdx: index("access_sessions_device_idx").on(
       table.deviceId,
       table.status
     ),
@@ -1246,6 +1308,11 @@ export const connectionEvents = pgTable(
     srcIp: inet("src_ip").notNull(),
     dstIp: inet("dst_ip").notNull(),
     dstPort: integer("dst_port"),
+    /**
+     * For admin connections to devices: whether a timed session covered it.
+     * Null when sessions do not apply, such as traffic to the hub.
+     */
+    provisioned: boolean("provisioned"),
     bytes: bigint("bytes", { mode: "number" }).notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -1273,6 +1340,9 @@ export const connectionEvents = pgTable(
       table.dstIp,
       table.dstPort
     ),
+    unprovisionedIdx: index("connection_events_unprovisioned_idx")
+      .on(table.occurredAt)
+      .where(sql`${table.provisioned} = false`),
   })
 )
 

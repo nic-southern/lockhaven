@@ -64,6 +64,7 @@ type ProfileRow = {
   lastHandshakeAt: Date | string | null
   revokedAt: Date | string | null
   allowSameUserAccess: boolean
+  requireSessions: boolean
   isOwnProfile: boolean
 }
 
@@ -138,12 +139,16 @@ export default function AdminVpnPage() {
   })
 
   const updateProfile = trpc.adminVpn.update.useMutation({
-    async onSuccess(profile) {
+    async onSuccess(profile, variables) {
       await utils.adminVpn.list.invalidate()
       toast.success(
-        profile.allowSameUserAccess
-          ? "Same-user access enabled"
-          : "Same-user access disabled"
+        variables.requireSessions === undefined
+          ? profile.allowSameUserAccess
+            ? "Same-user access enabled"
+            : "Same-user access disabled"
+          : profile.requireSessions
+            ? "Sessions required"
+            : "Sessions no longer required"
       )
     },
     onError(error) {
@@ -182,6 +187,7 @@ export default function AdminVpnPage() {
         lastHandshakeAt: profile.lastHandshakeAt,
         revokedAt: profile.revokedAt,
         allowSameUserAccess: profile.allowSameUserAccess,
+        requireSessions: profile.requireSessions,
         isOwnProfile: profile.isOwnProfile,
       })),
     [profiles]
@@ -303,6 +309,34 @@ export default function AdminVpnPage() {
           ),
       },
       {
+        id: "requireSessions",
+        accessorFn: (row) => (row.requireSessions ? "Required" : "Off"),
+        enableSorting: false,
+        meta: { label: "Require sessions" },
+        header: "Require sessions",
+        cell: ({ row }) =>
+          row.original.revokedAt ? (
+            <span className="text-sm text-muted-foreground">—</span>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={row.original.requireSessions}
+                disabled={updatePending}
+                aria-label="Reach devices only during a timed session"
+                onCheckedChange={(checked) => {
+                  updateProfile.mutate({
+                    id: row.original.id,
+                    requireSessions: checked === true,
+                  })
+                }}
+              />
+              <span className="text-xs text-muted-foreground">
+                {row.original.requireSessions ? "Required" : "Off"}
+              </span>
+            </div>
+          ),
+      },
+      {
         id: "actions",
         enableSorting: false,
         enableHiding: false,
@@ -340,7 +374,7 @@ export default function AdminVpnPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Admin VPN"
-        description="Download a profile for each machine you connect from, or scan its QR code on a phone. Enable same-user access on a profile to let your other machines reach it."
+        description="Download a profile for each machine you connect from, or scan its QR code on a phone. Enable same-user access on a profile to let your other machines reach it. Require sessions to keep devices closed to a profile until you start a timed session."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <PlusIcon />

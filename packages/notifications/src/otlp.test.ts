@@ -124,6 +124,7 @@ test("maps a connection flow to a log record", () => {
     srcIp: "10.8.0.5",
     dstIp: "10.8.0.1",
     dstPort: 22,
+    provisioned: false,
     bytes: 60,
   })
   assert.equal(record.severity, "notice")

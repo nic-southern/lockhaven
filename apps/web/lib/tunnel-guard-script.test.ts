@@ -146,6 +146,43 @@ test("a reboot without a working worker restores peers and firewall", () => {
   assert.match(h.sent()[0]!, /not updated the tunnel for 60 minutes/)
 })
 
+test("saved firewall rules leave timed sessions out", () => {
+  const h = hub()
+  h.boot(3)
+  h.workerApplies()
+  writeFileSync(
+    h.path("inet-lockhaven_filter"),
+    `table inet lockhaven_filter {
+\tset sessions {
+\t\ttype ipv4_addr . ipv4_addr . inet_service
+\t\tflags timeout
+\t\telements = { 10.80.100.11 . 10.80.30.1 . 22 timeout 30m,
+\t\t\t     10.80.100.11 . 10.80.30.2 . 22 timeout 30m }
+\t}
+
+\tchain input {
+\t\ttcp dport { 80, 443 } accept
+\t}
+}
+`
+  )
+  h.run()
+  assert.equal(
+    readFileSync(h.path("state/inet-lockhaven_filter.nft"), "utf8"),
+    `table inet lockhaven_filter {
+\tset sessions {
+\t\ttype ipv4_addr . ipv4_addr . inet_service
+\t\tflags timeout
+\t}
+
+\tchain input {
+\t\ttcp dport { 80, 443 } accept
+\t}
+}
+`
+  )
+})
+
 test("removed peers stay removed while the tunnel is up", () => {
   const h = hub()
   h.boot(3)

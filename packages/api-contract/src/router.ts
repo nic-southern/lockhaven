@@ -28,6 +28,12 @@ import {
 } from "./access"
 import { writeAuditEvent } from "./audit"
 import { issueLaunchTicket, redeemLaunchTicket } from "./launch-ticket"
+import { announceAccessChange } from "./access-changes"
+import {
+  endAccessSessionsFor,
+  startLaunchAccessSession,
+} from "./access-sessions"
+import { accessSessionsRouter } from "./routers/access-sessions"
 import { auditRouter } from "./routers/activity"
 import { alertsRouter } from "./routers/alerts"
 import { apiKeysRouter } from "./routers/api-keys"
@@ -233,6 +239,7 @@ function serializeAdminVpnProfile(
     label: profile.label,
     serverPeerEnabled: profile.serverPeerEnabled,
     allowSameUserAccess: profile.allowSameUserAccess,
+    requireSessions: profile.requireSessions,
     lastHandshakeAt: profile.lastHandshakeAt,
     latestEndpoint: profile.latestEndpoint,
     rxBytes: profile.rxBytes,
@@ -2678,6 +2685,7 @@ export const appRouter = createTRPCRouter({
       }),
   }),
   audit: auditRouter,
+  accessSessions: accessSessionsRouter,
   sessions: createTRPCRouter({
     page: sessionsPage,
     terminate: sessionsTerminate,
@@ -2919,6 +2927,17 @@ export const appRouter = createTRPCRouter({
             })
           }
 
+          const infrastructureAccess = device.infrastructure
+            ? await liveInfrastructureAccessForActor(ctx, device.id, actor.id)
+            : null
+          const accessSessionGroupId = await startLaunchAccessSession(ctx, {
+            deviceId: device.id,
+            serviceType: service.serviceType as "vnc" | "ssh",
+            port: service.port,
+            reason: accessReason,
+            notAfter: infrastructureAccess?.expiresAt,
+          })
+
           const [record] = await ctx.db
             .insert(remoteSessions)
             .values({
@@ -2937,6 +2956,7 @@ export const appRouter = createTRPCRouter({
                 reason: accessReason,
                 accessRequestId,
                 infrastructureGrantId,
+                accessSessionGroupId,
               },
             })
             .returning()
@@ -3383,6 +3403,14 @@ export const appRouter = createTRPCRouter({
           .where(eq(adminVpnProfiles.id, profile.id))
           .returning()
 
+        await endAccessSessionsFor(
+          ctx,
+          { adminProfileId: profile.id },
+          "tunnel_revoked",
+          now
+        )
+        await announceAccessChange()
+
         await writeAuditEvent(ctx, {
           organizationId: profile.organizationId,
           eventType: "admin_vpn_revoked",
@@ -3399,7 +3427,8 @@ export const appRouter = createTRPCRouter({
       .input(
         z.object({
           id: z.string().uuid(),
-          allowSameUserAccess: z.boolean(),
+          allowSameUserAccess: z.boolean().optional(),
+          requireSessions: z.boolean().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -3420,10 +3449,12 @@ export const appRouter = createTRPCRouter({
           .update(adminVpnProfiles)
           .set({
             allowSameUserAccess: input.allowSameUserAccess,
+            requireSessions: input.requireSessions,
             updatedAt: now,
           })
           .where(eq(adminVpnProfiles.id, profile.id))
           .returning()
+        await announceAccessChange()
 
         await writeAuditEvent(ctx, {
           organizationId: profile.organizationId,
@@ -3431,7 +3462,8 @@ export const appRouter = createTRPCRouter({
           eventData: {
             profileId: profile.id,
             vpnIpv4: normalizeVpnIpv4(String(profile.vpnIpv4)),
-            allowSameUserAccess: input.allowSameUserAccess,
+            allowSameUserAccess: updated.allowSameUserAccess,
+            requireSessions: updated.requireSessions,
           },
         })
 

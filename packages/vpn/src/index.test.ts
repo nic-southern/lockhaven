@@ -211,6 +211,39 @@ test("builds sync-firewall command with admin forwards and snat", () => {
   )
 })
 
+test("sync-firewall sessions keep the latest end time per opening", () => {
+  const session = {
+    sourceIp: "10.80.100.11/32",
+    destinationIp: "10.80.30.5",
+    port: 22,
+    expiresAt: new Date(1_800_000_000_900),
+  }
+  assert.deepEqual(
+    buildSyncFirewallCommand({
+      allowedRoutes: [],
+      peerForwards: [
+        { sourceIp: "10.80.100.11", destinationIps: ["10.80.100.12"] },
+      ],
+      sessions: [
+        session,
+        { ...session, expiresAt: new Date(1_700_000_000_000) },
+        { ...session, port: 5900 },
+      ],
+    }),
+    [
+      "sync-firewall",
+      "--allowed-routes",
+      "",
+      "--peer-forward",
+      "10.80.100.11=10.80.100.12/32",
+      "--session",
+      "10.80.100.11=10.80.30.5:22@1800000000",
+      "--session",
+      "10.80.100.11=10.80.30.5:5900@1800000000",
+    ]
+  )
+})
+
 test("same-user peer destinations only include opted-in sibling profiles", () => {
   const desktop = {
     id: "desktop",

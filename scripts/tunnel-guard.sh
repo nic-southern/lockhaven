@@ -8,7 +8,8 @@
 # reboot during a database outage does not take every site offline. The
 # worker stays in charge: its next pass corrects anything that changed.
 #
-# Only public keys, tunnel addresses and firewall rules are saved.
+# Only public keys, tunnel addresses and firewall rules are saved, without any
+# timed sessions.
 #
 # Reads LOCKHAVEN_ALERT_WEBHOOK_URL (a Discord or Slack webhook) from the hub
 # environment file. Without it, problems only reach the journal.
@@ -72,12 +73,25 @@ restore_firewall() {
   done
 }
 
+# Timed sessions are left out: a saved copy has no record of the time already
+# used, so loading one after a reboot would reopen access that has ended. The
+# worker puts back the ones still running.
+without_sessions() {
+  awk '
+    /^[[:space:]]*set sessions \{/ { in_set = 1 }
+    in_set && /elements = \{/ { skip = 1 }
+    !skip { print }
+    skip { if (/\}/) skip = 0; next }
+    in_set && /^[[:space:]]*\}/ { in_set = 0 }
+  '
+}
+
 save_state() {
   save "${STATE_DIR}/peers" "$1"
   local name
   for name in "inet lockhaven_filter" "ip lockhaven_nat"; do
     # shellcheck disable=SC2086
-    save "${STATE_DIR}/${name// /-}.nft" "$(nft -s list table $name 2>/dev/null || true)"
+    save "${STATE_DIR}/${name// /-}.nft" "$( (nft -s list table $name 2>/dev/null || true) | without_sessions)"
   done
 }
 

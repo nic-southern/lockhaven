@@ -119,6 +119,9 @@ listener, leave the `traefik` service stopped so it does not also bind 80/443.
 `vpnctl sync-firewall` adds `log`/`counter` rules for every new connection
 entering `wg0`, tagged with a prefix that encodes direction (`in` for traffic to
 the hub itself, `fwd` for forwarded traffic) and verdict (`accept`/`drop`).
+Admin connections to devices also end in `-session` or `-nosession`, which
+records whether a timed session covered them. The Console lists the ones without
+a session, so you can see what would stop before a profile requires sessions.
 [`infra/systemd/install-flow-logging.sh`](../infra/systemd/install-flow-logging.sh)
 installs `ulogd2`, subscribes it to that NFLOG group, and writes one JSON line
 per connection to `/var/log/lockhaven/flows.jsonl` (rotated daily, kept 7

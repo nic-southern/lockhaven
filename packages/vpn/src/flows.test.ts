@@ -36,6 +36,15 @@ test("parses a forwarded TCP flow with an explicit verdict", () => {
   assert.equal(record.occurredAt.toISOString(), "2026-09-15T12:00:00.250Z")
 })
 
+test("admin flows say whether a session covered them", () => {
+  const provisioned = (prefix: string) =>
+    parseFlowLine(JSON.stringify({ ...base, "oob.prefix": prefix }))
+      ?.provisioned
+  assert.equal(provisioned("lockhaven-flow-fwd-accept-session "), true)
+  assert.equal(provisioned("lockhaven-flow-fwd-accept-nosession "), false)
+  assert.equal(provisioned("lockhaven-flow-fwd-accept "), null)
+})
+
 test("hub-bound drops and UDP ports are recognised", () => {
   const record = parseFlowLine(
     JSON.stringify({

@@ -19,8 +19,6 @@ import {
   adminVpnProfiles,
   devices,
   eq,
-  infrastructureAccessGrants,
-  isNull,
   and,
   managementServices,
   remoteSessions,
@@ -32,9 +30,9 @@ import {
 } from "@nms/db"
 import { db } from "@nms/db/client"
 import {
+  ACCESS_CHANGED_CHANNEL,
   archivedDeviceIsPresent,
   archivedDeviceReturnSignal,
-  adminForwardDeviceIps,
   PEER_FLAP_THRESHOLD,
   PEER_FLAP_WINDOW_MS,
   PEER_SAMPLE_INTERVAL_MS,
@@ -50,7 +48,6 @@ import {
   buildAddPeerCommand,
   buildRemovePeerCommand,
   buildServerPeerAllowedIps,
-  buildSyncFirewallCommand,
   deriveDeviceStatus,
   endpointHost,
   evaluatePeer,
@@ -58,12 +55,14 @@ import {
   normalizeEndpoint,
   parseWgDump,
   normalizeVpnIpv4,
-  sameUserPeerDestinationIps,
-  type AdminForwardRule,
   type PeerTransition,
   type WgPeerStats,
 } from "@nms/vpn"
 
+import {
+  buildAccessFirewallCommand,
+  expireTimedAccess,
+} from "./access-firewall"
 import {
   alertKeys,
   raiseAlert,
@@ -458,7 +457,6 @@ async function reconcileVpnPeers() {
   const adminProfiles = await db.select().from(adminVpnProfiles)
 
   const peerByPublicKey = new Map(peers.map((peer) => [peer.publicKey, peer]))
-  const routeSet = new Set<string>()
   const knownPublicKeys = new Set<string>()
 
   const previousStates = await peerStateStore.loadAll()
@@ -531,10 +529,6 @@ async function reconcileVpnPeers() {
         }
       }
       continue
-    }
-
-    for (const route of identity.routePolicyRoutes ?? []) {
-      routeSet.add(route)
     }
 
     await invokeVpnctl(
@@ -611,50 +605,6 @@ async function reconcileVpnPeers() {
 
   await peerStateStore.saveAll(nextStates, retiredStateKeys)
 
-  await expireInfrastructureGrants(now)
-
-  const deviceRows = await db
-    .select({
-      organizationId: devices.organizationId,
-      vpnIpv4: vpnIdentities.vpnIpv4,
-      infrastructure: devices.infrastructure,
-      revokedAt: vpnIdentities.revokedAt,
-      serverPeerEnabled: vpnIdentities.serverPeerEnabled,
-    })
-    .from(devices)
-    .innerJoin(vpnIdentities, eq(vpnIdentities.deviceId, devices.id))
-
-  const grantRows = await db
-    .select({
-      organizationId: infrastructureAccessGrants.organizationId,
-      vpnIpv4: vpnIdentities.vpnIpv4,
-      requestedByUserId: infrastructureAccessGrants.requestedByUserId,
-      status: infrastructureAccessGrants.status,
-      expiresAt: infrastructureAccessGrants.expiresAt,
-      revokedAt: infrastructureAccessGrants.revokedAt,
-    })
-    .from(infrastructureAccessGrants)
-    .innerJoin(devices, eq(devices.id, infrastructureAccessGrants.deviceId))
-    .innerJoin(vpnIdentities, eq(vpnIdentities.deviceId, devices.id))
-    .where(eq(devices.infrastructure, true))
-
-  const forwardDevices = deviceRows.map((row) => ({
-    organizationId: row.organizationId,
-    vpnIpv4: String(row.vpnIpv4),
-    infrastructure: row.infrastructure,
-    reachable: row.serverPeerEnabled && !row.revokedAt,
-  }))
-  const forwardGrants = grantRows.map((row) => ({
-    organizationId: row.organizationId,
-    vpnIpv4: String(row.vpnIpv4),
-    requestedByUserId: row.requestedByUserId,
-    status: row.status,
-    expiresAt: row.expiresAt,
-    revokedAt: row.revokedAt,
-  }))
-
-  const adminForwards: AdminForwardRule[] = []
-
   for (const profile of adminProfiles) {
     knownPublicKeys.add(profile.wireguardPublicKey)
     const peer = peerByPublicKey.get(profile.wireguardPublicKey)
@@ -684,23 +634,6 @@ async function reconcileVpnPeers() {
         allowedIps,
       })
     )
-
-    const destinations = [
-      ...adminForwardDeviceIps({
-        devices: forwardDevices,
-        grants: forwardGrants,
-        adminUserId: profile.userId,
-        organizationId: profile.organizationId,
-        now,
-      }).map(ensureHostRoute),
-      ...sameUserPeerDestinationIps(profile, adminProfiles),
-    ]
-    if (destinations.length > 0) {
-      adminForwards.push({
-        sourceIp: String(profile.vpnIpv4),
-        destinationIps: destinations,
-      })
-    }
 
     if (!peer) {
       if (!previousStates.has(`admin:${profile.id}`)) {
@@ -735,51 +668,20 @@ async function reconcileVpnPeers() {
     await invokeVpnctl(buildRemovePeerCommand({ publicKey: peer.publicKey }))
   }
 
-  await syncFirewall(
-    buildSyncFirewallCommand({
-      allowedRoutes: [...routeSet],
-      adminForwards,
-      snatTo: vpnServerIp,
-    })
-  )
+  await syncAccess()
 
   await evaluateArchivedDevices(now)
 }
 
-async function expireInfrastructureGrants(now: Date) {
-  const due = await db
-    .update(infrastructureAccessGrants)
-    .set({ status: "expired", updatedAt: now })
-    .where(
-      and(
-        eq(infrastructureAccessGrants.status, "active"),
-        isNull(infrastructureAccessGrants.revokedAt),
-        lte(infrastructureAccessGrants.expiresAt, now)
-      )
-    )
-    .returning({
-      id: infrastructureAccessGrants.id,
-      organizationId: infrastructureAccessGrants.organizationId,
-      deviceId: infrastructureAccessGrants.deviceId,
-      expiresAt: infrastructureAccessGrants.expiresAt,
-    })
-
-  for (const grant of due) {
-    await recordEvent({
-      eventType: "infrastructure_access_expired",
-      organizationId: grant.organizationId,
-      deviceId: grant.deviceId,
-      eventData: {
-        grantId: grant.id,
-        expiresAt: grant.expiresAt.toISOString(),
-      },
-    })
-  }
-}
-
-function ensureHostRoute(value: string) {
-  const ip = normalizeVpnIpv4(value)
-  return value.includes("/") ? value.trim() : `${ip}/32`
+/**
+ * Applies current access to the firewall. Runs with every reconcile, and on
+ * its own as soon as a session starts, changes or ends.
+ */
+async function syncAccess(now = new Date()) {
+  await expireTimedAccess(now)
+  await syncFirewall(
+    await buildAccessFirewallCommand({ now, snatTo: vpnServerIp })
+  )
 }
 
 /**
@@ -1125,6 +1027,9 @@ async function main() {
         case "reconcile-vpn":
           await reconcileVpnPeers()
           break
+        case "sync-access":
+          await syncAccess()
+          break
         case "refresh-services":
           await refreshServiceHealth()
           break
@@ -1173,17 +1078,20 @@ async function main() {
         default:
           break
       }
+      if (everyMs === null) return
       await heartbeatStore.recordCompletion({
         name: job.name,
         durationMs: Date.now() - startedAt,
         everyMs,
       })
     } catch (error) {
-      await heartbeatStore.recordFailure({
-        name: job.name,
-        durationMs: Date.now() - startedAt,
-        everyMs,
-      })
+      if (everyMs !== null) {
+        await heartbeatStore.recordFailure({
+          name: job.name,
+          durationMs: Date.now() - startedAt,
+          everyMs,
+        })
+      }
       throw error
     } finally {
       // Health bookkeeping must never turn a finished job into a failure.
@@ -1214,6 +1122,16 @@ async function main() {
       console.error("failed", job?.name, error)
     })
   }
+
+  // The Console announces session changes here. A missed message only means
+  // the change waits for the next reconcile.
+  const accessChanges = new Redis(redisUrl, { maxRetriesPerRequest: null })
+  accessChanges.on("message", () => {
+    accessQueue.add("sync-access", {}).catch((error: unknown) => {
+      console.error("could not queue access sync", error)
+    })
+  })
+  await accessChanges.subscribe(ACCESS_CHANGED_CHANNEL)
 }
 
 main().catch((error) => {

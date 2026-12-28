@@ -35,6 +35,7 @@ import { useAdminVpnConnected } from "@/lib/use-admin-vpn-connected"
 import { usePermissions } from "@/lib/use-permissions"
 import { useRemoteLaunch } from "@/lib/use-remote-launch"
 import { AccessReasonDialog } from "@/components/sessions/access-reason-dialog"
+import { TimedSessionsCard } from "@/components/sessions/timed-sessions-card"
 
 import {
   type DeviceDetail,
@@ -526,6 +527,14 @@ export function ConnectTab({
       ) : null}
 
       <OpenDeviceSessions deviceId={device.id} />
+
+      <TimedSessionsCard
+        device={{
+          id: device.id,
+          name: device.displayName,
+          infrastructure: device.infrastructure,
+        }}
+      />
 
       <p className="text-xs text-muted-foreground">
         Browser sessions work from anywhere.

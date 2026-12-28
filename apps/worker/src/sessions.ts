@@ -1,4 +1,5 @@
 import {
+  accessSessions,
   and,
   devices,
   eq,
@@ -17,7 +18,9 @@ import {
 } from "@nms/remote-access"
 import {
   BROWSER_CONNECTION_METHOD,
+  accessSessionIsLive,
   infrastructureSessionNeedsClose,
+  type AccessSessionView,
 } from "@nms/shared"
 
 import { recordEvent } from "./audit"
@@ -26,8 +29,9 @@ import { recordEvent } from "./audit"
 export const SESSION_LAUNCH_WINDOW_MS = 15 * 60 * 1000
 
 /**
- * Native launches hand credentials to a local client the hub cannot observe,
- * so their records close after the launch window with that noted.
+ * Native launches hand credentials to a local client the hub cannot observe.
+ * Their records close with the timed session they opened, or after the launch
+ * window when they have none.
  */
 export const NATIVE_SESSION_WINDOW_MS = 15 * 60 * 1000
 
@@ -180,6 +184,8 @@ export async function refreshRemoteSessions(now = new Date()) {
     infrastructureDeviceIds
   )
 
+  const timedAccess = await loadTimedAccess(open)
+
   const gatewaySessions = open.filter(
     (session) =>
       session.connectionMethod === BROWSER_CONNECTION_METHOD &&
@@ -222,6 +228,21 @@ export async function refreshRemoteSessions(now = new Date()) {
     const ageMs = now.getTime() - session.startedAt.getTime()
 
     if (session.connectionMethod !== BROWSER_CONNECTION_METHOD) {
+      const groupId = session.auditMetadata.accessSessionGroupId
+      if (typeof groupId === "string") {
+        const access = timedAccess.get(groupId)
+        if (access && accessSessionIsLive(access, now)) continue
+        await endSession(session, {
+          status: "closed",
+          endedAt: access?.endedAt ?? access?.expiresAt ?? now,
+          reason:
+            access?.status === "ended" ? "session_ended" : "access_expired",
+          connectedAt: null,
+          observed: false,
+        })
+        ended += 1
+        continue
+      }
       if (ageMs >= NATIVE_SESSION_WINDOW_MS) {
         await endSession(session, {
           status: "closed",
@@ -317,6 +338,26 @@ async function retireEndedConnections(open: OpenSession[]) {
   } catch (error) {
     console.error("remote session cleanup failed", error)
   }
+}
+
+/** Everything in one group starts and ends together, so any row stands for it. */
+async function loadTimedAccess(open: OpenSession[]) {
+  const ids = open
+    .map((session) => session.auditMetadata.accessSessionGroupId)
+    .filter((id): id is string => typeof id === "string")
+  if (ids.length === 0) return new Map<string, AccessSessionView>()
+  const rows = await db
+    .select({
+      groupId: accessSessions.groupId,
+      status: accessSessions.status,
+      expiresAt: accessSessions.expiresAt,
+      endedAt: accessSessions.endedAt,
+    })
+    .from(accessSessions)
+    .where(inArray(accessSessions.groupId, ids))
+  return new Map<string, AccessSessionView>(
+    rows.map((row) => [row.groupId, row])
+  )
 }
 
 async function loadInfrastructureGrants(deviceIds: string[]) {

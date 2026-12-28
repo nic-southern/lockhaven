@@ -5,6 +5,10 @@
   the VPN.
 - Client-to-client traffic is denied by default. Admin VPN profiles may opt in
   to same-user access so that user's other admin tunnels can reach that profile.
+- A timed session opens one port on a device to one of a person's own tunnels,
+  with a reason and an end time. The hub closes it on time by itself, along
+  with anything still connected through it. Admin VPN profiles set to require
+  sessions reach devices only this way.
 - Browser sessions run under a gateway login that belongs to one Console user
   and can open only the connections that user launched. Stored credentials and
   access are removed when the session ends.
