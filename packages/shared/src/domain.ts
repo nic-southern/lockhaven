@@ -7,6 +7,7 @@ import {
   checkInPackagesSchema,
   checkInTitlesSchema,
 } from "./telemetry"
+import { checkInSshCertificatesSchema } from "./ssh-certificates"
 
 export const deviceStatuses = [
   "pending",
@@ -299,6 +300,7 @@ export const checkInSchema = z.object({
     checkInTitlesSchema.optional()
   ),
   modules: checkInModulesSchema.optional(),
+  ssh_certificates: checkInSshCertificatesSchema.optional(),
   command_results: checkInCommandResultsSchema.optional(),
 })
 
@@ -460,6 +462,9 @@ export const auditEventTypeSchema = z.enum([
   "access_session_started",
   "access_session_extended",
   "access_session_ended",
+  "ssh_certificate_issued",
+  "device_ssh_certificates_changed",
+  "device_ssh_certificates_reported",
   "access_session_expired",
   "device_revoked",
   "device_deleted",

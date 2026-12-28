@@ -38,6 +38,19 @@ export {
 } from "./alert-runtime"
 export * from "./context"
 export { startAccessSession } from "./access-sessions"
+export {
+  issueSessionSshCertificates,
+  loadSshTrust,
+  requestSshCertificates,
+  sshCertificatesConfigured,
+  SshSignerRefused,
+} from "./ssh-certificates"
+export {
+  signSshRequest,
+  SshSignRefusal,
+  sshTrust,
+  type SshSignerSettings,
+} from "./ssh-signer"
 export * from "./list"
 export * from "./reporting-data"
 export * from "./router"

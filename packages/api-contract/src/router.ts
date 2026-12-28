@@ -70,6 +70,8 @@ import {
   resolveSessionAccessGate,
 } from "./session-access-gate"
 import { liveInfrastructureAccessForActor } from "./infrastructure-access"
+import { prepareBrowserSshLogin } from "./browser-ssh-login"
+import { sshCertificatesConfigured } from "./ssh-certificates"
 import {
   buildOrderBy,
   likePattern,
@@ -598,6 +600,7 @@ const organizationUpdateInput = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1).max(120).optional(),
   trackingTagPrefix: trackingTagPrefixSchema.optional(),
+  sshCertificateEnrollment: z.boolean().optional(),
 })
 
 const organizationRetargetTagsInput = z.object({
@@ -1144,7 +1147,18 @@ export const appRouter = createTRPCRouter({
           throw new TRPCError({ code: "NOT_FOUND" })
         }
 
-        if (input.name === undefined && input.trackingTagPrefix === undefined) {
+        if (input.sshCertificateEnrollment && !sshCertificatesConfigured()) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Certificate logins are not set up.",
+          })
+        }
+
+        if (
+          input.name === undefined &&
+          input.trackingTagPrefix === undefined &&
+          input.sshCertificateEnrollment === undefined
+        ) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Nothing to update.",
@@ -1157,6 +1171,9 @@ export const appRouter = createTRPCRouter({
             ...(input.name !== undefined ? { name: input.name } : {}),
             ...(input.trackingTagPrefix !== undefined
               ? { trackingTagPrefix: input.trackingTagPrefix }
+              : {}),
+            ...(input.sshCertificateEnrollment !== undefined
+              ? { sshCertificateEnrollment: input.sshCertificateEnrollment }
               : {}),
           })
           .where(eq(organizations.id, input.id))
@@ -1171,6 +1188,8 @@ export const appRouter = createTRPCRouter({
             trackingTagPrefix: record.trackingTagPrefix,
             previousName: existing.name,
             previousTrackingTagPrefix: existing.trackingTagPrefix,
+            sshCertificateEnrollment: record.sshCertificateEnrollment,
+            previousSshCertificateEnrollment: existing.sshCertificateEnrollment,
           },
         })
 
@@ -3029,8 +3048,18 @@ export const appRouter = createTRPCRouter({
         }
 
         const launchId = randomUUID()
+        const certificateLogin =
+          service.serviceType === "ssh"
+            ? await prepareBrowserSshLogin(ctx, {
+                device,
+                serviceId: service.id,
+                username: sshCredential.username,
+                connectionMethod: BROWSER_CONNECTION_METHOD,
+                reason: accessReason,
+              })
+            : null
 
-        const session = await getRemoteAccessProvider().createSession({
+        const createBrowserSession = getRemoteAccessProvider().createSession({
           deviceId: device.id,
           serviceId: service.id,
           serviceType: service.serviceType,
@@ -3039,9 +3068,18 @@ export const appRouter = createTRPCRouter({
           hostname: host,
           port: service.port,
           password,
-          username: sshCredential.username,
-          privateKey: sshCredential.privateKey,
+          username: certificateLogin?.username ?? sshCredential.username,
+          privateKey: certificateLogin?.privateKey ?? sshCredential.privateKey,
+          certificate: certificateLogin?.certificate ?? null,
           launchId,
+        })
+        const session = await createBrowserSession.catch(async (error) => {
+          if (certificateLogin) {
+            await ctx.db
+              .delete(remoteSessions)
+              .where(eq(remoteSessions.id, certificateLogin.remoteSessionId))
+          }
+          throw error
         })
 
         const launchUrl = new URL(
@@ -3052,28 +3090,35 @@ export const appRouter = createTRPCRouter({
         )
         launchUrl.searchParams.set("target", session.url)
 
-        const [record] = await ctx.db
-          .insert(remoteSessions)
-          .values({
-            adminUserId: actor.id,
-            deviceId: device.id,
-            managementServiceId: input.serviceId,
-            status: "starting",
-            connectionMethod: BROWSER_CONNECTION_METHOD,
+        const sessionValues = {
+          adminUserId: actor.id,
+          deviceId: device.id,
+          managementServiceId: input.serviceId,
+          status: "starting",
+          connectionMethod: BROWSER_CONNECTION_METHOD,
+          reason: accessReason,
+          recordingPath: recordingPathForConnection(session.sessionId),
+          auditMetadata: {
+            requestedBy: actor.email,
+            serviceType: service.serviceType,
+            guacamoleSessionId: session.sessionId,
+            guacamoleLaunchId: launchId,
+            nativeRequested: input.connectionMethod === "native",
             reason: accessReason,
-            recordingPath: recordingPathForConnection(session.sessionId),
-            auditMetadata: {
-              requestedBy: actor.email,
-              serviceType: service.serviceType,
-              guacamoleSessionId: session.sessionId,
-              guacamoleLaunchId: launchId,
-              nativeRequested: input.connectionMethod === "native",
-              reason: accessReason,
-              accessRequestId,
-              infrastructureGrantId,
-            },
-          })
-          .returning()
+            accessRequestId,
+            infrastructureGrantId,
+          },
+        }
+        const [record] = certificateLogin
+          ? await ctx.db
+              .update(remoteSessions)
+              .set(sessionValues)
+              .where(eq(remoteSessions.id, certificateLogin.remoteSessionId))
+              .returning()
+          : await ctx.db
+              .insert(remoteSessions)
+              .values(sessionValues)
+              .returning()
 
         await writeAuditEvent(ctx, {
           eventType: "remote_session_started",

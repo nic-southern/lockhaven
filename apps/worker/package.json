@@ -10,15 +10,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "^3.1197.0",
     "@nms/api-contract": "workspace:*",
     "@nms/db": "workspace:*",
     "@nms/notifications": "workspace:*",
     "@nms/remote-access": "workspace:*",
     "@nms/shared": "workspace:*",
     "@nms/vpn": "workspace:*",
-    "drizzle-orm": "^0.45.4",
     "bullmq": "^5.61.2",
     "dotenv": "^17.2.3",
+    "drizzle-orm": "^0.45.4",
     "ioredis": "^5.8.2",
     "pg": "^8.16.3",
     "pino": "^10.1.0",

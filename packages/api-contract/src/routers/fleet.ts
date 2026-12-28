@@ -24,6 +24,7 @@ import {
   normalizeAgentPlatform,
   pickDesiredRelease,
   resolveAgentChannel,
+  releaseSignatureSchema,
   sha256HexSchema,
   type AgentChannel,
   type AgentCommandKind,
@@ -47,6 +48,7 @@ const releaseCreateInput = z.object({
   channel: agentChannelSchema,
   downloadUrl: agentDownloadUrlSchema,
   sha256: sha256HexSchema,
+  signature: releaseSignatureSchema.optional().nullable(),
   notes: z.string().trim().max(2000).optional().nullable(),
 })
 
@@ -62,6 +64,7 @@ function publicRelease(row: typeof agentReleases.$inferSelect) {
     channel: row.channel,
     downloadUrl: row.downloadUrl,
     sha256: row.sha256,
+    signature: row.signature,
     notes: row.notes,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -306,6 +309,7 @@ export const fleetRouter = createTRPCRouter({
           channel: input.channel,
           downloadUrl: input.downloadUrl,
           sha256: input.sha256.toLowerCase(),
+          signature: input.signature ?? null,
           notes: input.notes?.trim() ? input.notes.trim() : null,
           createdByUserId: ctx.actor?.id ?? null,
           updatedAt: new Date(),
@@ -351,6 +355,7 @@ export const fleetRouter = createTRPCRouter({
           channel: input.channel,
           downloadUrl: input.downloadUrl,
           sha256: input.sha256.toLowerCase(),
+          signature: input.signature ?? null,
           notes: input.notes?.trim() ? input.notes.trim() : null,
           updatedAt: new Date(),
         })
