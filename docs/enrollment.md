@@ -218,8 +218,10 @@ enrolls with an imaging token gets the same public key in `authorized_keys`, and
 Console sessions use the matching private key. That means you can reach every
 imaged device after mass enrollment without per-host key setup.
 
-Imaging tokens do not expire. Revoke them when they should stop working. Site
-tokens still require an expiration date.
+New imaging tokens last 7 days, or 90 days when shared. Extend a shared token in
+the Console before it ends, or images that contain it stop enrolling. Imaging
+tokens created before this limit keep working until you revoke them. Site tokens
+still require an expiration date.
 
 Only one active shared imaging token is allowed per organization at a time.
 Shared site tokens are still limited to one active token per site.

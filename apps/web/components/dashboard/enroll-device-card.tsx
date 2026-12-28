@@ -95,7 +95,7 @@ export function EnrollDeviceCard({ onClose }: { onClose?: () => void }) {
           <CardTitle>Enroll a device</CardTitle>
           <CardDescription>
             Leave site empty for imaging tokens, then assign the location after
-            install. Imaging tokens do not expire until revoked.
+            install. Imaging tokens last 7 days, or 90 if reusable.
           </CardDescription>
         </div>
         {onClose ? (

@@ -38,6 +38,7 @@ case "$cmd" in
     admin_forwards=""
     peer_forwards=""
     session_elements=""
+    restrict_containers=""
     now="$(date +%s)"
     shift
     while [ "${1:-}" != "" ]; do
@@ -84,6 +85,12 @@ case "$cmd" in
             session_elements="${session_elements:+${session_elements}, }${source_ip} . ${destination_ip} . ${port} timeout ${remaining}s"
           fi
           shift 2
+          ;;
+        --restrict-containers)
+          # Only for hosts whose compose file gives the worker and the session
+          # gateway their own bridges, named lh-probe and lh-gateway.
+          restrict_containers=1
+          shift
           ;;
         *) echo "unsupported argument" >&2; exit 1 ;;
       esac
@@ -135,7 +142,7 @@ table inet lockhaven_filter {
     ct state established,related accept
 
 EOF
-      printf '    iifname "wg0" ct state new tcp dport { 22, 80, 443 } %s accept\n' "$log_in_accept"
+      printf '    iifname "wg0" ct state new tcp dport { 80, 443 } %s accept\n' "$log_in_accept"
       printf '    iifname "wg0" ct state new %s drop\n' "$log_in_drop"
       cat <<'EOF'
 
@@ -143,8 +150,15 @@ EOF
     tcp dport 443 accept
     udp dport { 8443, 51820 } accept
     tcp dport 22 accept
-    iifname "docker0" tcp dport 4822 accept
-    iifname "br-*" tcp dport 4822 accept
+EOF
+      # guacd connects to whatever its caller asks for, so only the session
+      # gateway may talk to it.
+      if [ -n "$restrict_containers" ]; then
+        printf '    iifname "lh-gateway" tcp dport 4822 accept\n'
+      else
+        printf '    iifname { "docker0", "br-*", "lh-gateway" } tcp dport 4822 accept\n'
+      fi
+      cat <<'EOF'
   }
 
   set sessions {
@@ -191,6 +205,11 @@ EOF
       fi
       printf '    iifname "wg0" ct state new %s drop\n' "$log_fwd_drop"
       printf '    iifname "wg0" drop\n'
+      # Containers have no business on the tunnel, apart from the worker's
+      # service checks.
+      if [ -n "$restrict_containers" ]; then
+        printf '    iifname != "lh-probe" oifname "wg0" counter drop\n'
+      fi
       cat <<'EOF'
   }
 

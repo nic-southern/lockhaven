@@ -211,6 +211,17 @@ test("builds sync-firewall command with admin forwards and snat", () => {
   )
 })
 
+test("sync-firewall restricts containers only when asked", () => {
+  assert.deepEqual(
+    buildSyncFirewallCommand({ allowedRoutes: [], restrictContainers: true }),
+    ["sync-firewall", "--allowed-routes", "", "--restrict-containers"]
+  )
+  assert.deepEqual(
+    buildSyncFirewallCommand({ allowedRoutes: [], restrictContainers: false }),
+    ["sync-firewall", "--allowed-routes", ""]
+  )
+})
+
 test("sync-firewall sessions keep the latest end time per opening", () => {
   const session = {
     sourceIp: "10.80.100.11/32",

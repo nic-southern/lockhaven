@@ -96,8 +96,11 @@ services:
       REMOTE_IP_VALVE_ENABLED: "true"
       PROXY_ALLOWED_IPS_REGEX: 172\.(1[6-9]|2[0-9]|3[0-1])\.\d+\.\d+|127\.0\.0\.1|::1
     networks:
-      - default
-      - proxy
+      default:
+      proxy:
+      # The host firewall accepts guacd connections from this bridge only.
+      gateway:
+        gw_priority: 1
     volumes:
       - guacamole_recordings:/var/lib/guacamole/recordings # pragma: allowlist secret
     extra_hosts:
@@ -181,9 +184,16 @@ services:
       GUACAMOLE_API_URL: http://guacamole:8080/guacamole/
       VPNCTL_PATH: /usr/local/sbin/host-vpnctl
       WIREGUARD_INTERFACE: wg0
+      # Relies on the probe and gateway networks below.
+      VPN_RESTRICT_CONTAINERS: "1"
       RUN_DB_MIGRATIONS_ON_START: "1"
       FLOW_LOG_PATH: /var/log/lockhaven/flows.jsonl
       NODE_ENV: production
+    networks:
+      default:
+      # The host firewall lets only this bridge reach devices.
+      probe:
+        gw_priority: 1
     volumes:
       - /usr/local/sbin/vpnctl:/usr/local/sbin/vpnctl:ro
       - /var/log/lockhaven:/var/log/lockhaven:ro
@@ -224,3 +234,10 @@ volumes:
 networks:
   proxy:
     name: proxy
+  # vpnctl matches these two bridge names.
+  gateway:
+    driver_opts:
+      com.docker.network.bridge.name: lh-gateway
+  probe:
+    driver_opts:
+      com.docker.network.bridge.name: lh-probe

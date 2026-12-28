@@ -110,6 +110,7 @@ import {
   BROWSER_CONNECTION_METHOD,
   enrollmentTokenCreateSchema,
   enrollmentTokenUpdateSchema,
+  imagingTokenExpiry,
   hasConfiguredSiteHours,
   isValidTimeZone,
   membershipStatuses,
@@ -2443,7 +2444,12 @@ export const appRouter = createTRPCRouter({
         }
 
         const issued = issueEnrollmentTokenSecret()
-        const expiresAt = input.siteId ? (input.expiresAt ?? null) : null
+        const expiresAt = input.siteId
+          ? (input.expiresAt ?? null)
+          : imagingTokenExpiry({
+              siteWide: input.siteWide,
+              requested: input.expiresAt,
+            })
 
         if (!input.siteId) {
           const [organization] = await ctx.db
@@ -2619,7 +2625,13 @@ export const appRouter = createTRPCRouter({
           }
         }
 
-        const expiresAt = input.siteId ? (input.expiresAt ?? null) : null
+        const expiresAt = input.siteId
+          ? (input.expiresAt ?? null)
+          : imagingTokenExpiry({
+              siteWide: input.siteWide,
+              requested: input.expiresAt,
+              existing,
+            })
 
         const [record] = await ctx.db
           .update(enrollmentTokens)
