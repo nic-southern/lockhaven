@@ -44,6 +44,10 @@ export default function GetAgentPage() {
           <li key={step}>{step}</li>
         ))}
       </ol>
+      <p className="text-sm text-muted-foreground">
+        Screen sharing only works on X11 desktops. If this computer uses
+        Wayland, sign out and choose an X11 session before you install.
+      </p>
       {hubUrl ? (
         <div className="flex flex-col gap-2 text-sm">
           <p className="text-muted-foreground">

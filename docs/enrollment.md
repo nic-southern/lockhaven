@@ -28,8 +28,8 @@ What the package does:
   SSH server that was already there keeps its settings.
 - **Screen sharing.** The current X11 desktop is shared on the tunnel address
   only, with a password made on the device and kept in Hub. A VNC server that
-  already listens on port 5900 is registered instead and left alone. Wayland
-  desktops can't be shared yet.
+  already listens on port 5900 is registered instead and left alone. Only
+  X11 works. On a Wayland desktop, sign out and choose an X11 session.
 
 An approval covers the computer that was shown. If its hostname, serial or the
 listing it would replace changes before it finishes, Hub refuses it and the

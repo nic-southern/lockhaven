@@ -118,7 +118,7 @@ export default function AddDevicePage() {
       <PageHeader
         badge="Devices"
         title="Add device"
-        description="Install the agent on a computer, then approve it here. SSH and screen sharing are set up for you."
+        description="Install the agent on a computer, then approve it here. SSH is set up for you, and so is screen sharing if the computer has an X11 desktop."
       />
       <React.Suspense fallback={<Skeleton className="h-64 w-full" />}>
         <AddDevice />
