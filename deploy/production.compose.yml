@@ -134,6 +134,8 @@ services:
       # connection until their .env.deploy gains WEB_DATABASE_URL.
       DATABASE_URL: ${WEB_DATABASE_URL:-postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/nms_vpn}
       REDIS_URL: redis://redis:6379/0
+      # Session control stays on the private network, not the public address.
+      GUACAMOLE_API_URL: http://guacamole:8080/guacamole/
       LOCKHAVEN_WEB_IMAGE: ${WEB_IMAGE}
       LOCKHAVEN_WORKER_IMAGE: ${WORKER_IMAGE}
       NODE_ENV: production
@@ -175,6 +177,8 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/nms_vpn
       REDIS_URL: redis://redis:6379/0
+      # Session control stays on the private network, not the public address.
+      GUACAMOLE_API_URL: http://guacamole:8080/guacamole/
       VPNCTL_PATH: /usr/local/sbin/host-vpnctl
       WIREGUARD_INTERFACE: wg0
       RUN_DB_MIGRATIONS_ON_START: "1"
