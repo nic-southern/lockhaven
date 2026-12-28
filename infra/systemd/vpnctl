@@ -142,7 +142,7 @@ table inet lockhaven_filter {
     ct state established,related accept
 
 EOF
-      printf '    iifname "wg0" ct state new tcp dport { 22, 80, 443 } %s accept\n' "$log_in_accept"
+      printf '    iifname "wg0" ct state new tcp dport { 80, 443 } %s accept\n' "$log_in_accept"
       printf '    iifname "wg0" ct state new %s drop\n' "$log_in_drop"
       cat <<'EOF'
 

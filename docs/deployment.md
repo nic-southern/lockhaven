@@ -194,6 +194,8 @@ See [Single sign-on](sso.md).
 - Prefer the manual Deploy workflow after `main` publishes, or pull and
   restart Docker Compose manually.
 - Run database migrations through the worker image after each deploy.
+- Over the tunnel, the hub itself answers only on ports 80 and 443. Manage the
+  host with SSM or SSH from outside the tunnel.
 - Keep Postgres, Redis, and Guacamole on private Docker networks.
 - Only the worker's service checks and the session gateway reach devices. They
   have their own bridges, `lh-probe` and `lh-gateway`, which `vpnctl` matches by
