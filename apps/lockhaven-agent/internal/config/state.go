@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/sshcert"
 )
 
 type CommandResult struct {
@@ -36,6 +38,7 @@ type State struct {
 	TunnelName            string           `json:"tunnelName"`
 	PendingCommandResults []CommandResult  `json:"pendingCommandResults,omitempty"`
 	AssignedModules       []AssignedModule `json:"assignedModules,omitempty"`
+	SSHCertificates       *sshcert.State   `json:"sshCertificates,omitempty"`
 }
 
 func stateDirFor(goos, programData, envDir string) string {

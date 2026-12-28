@@ -9,8 +9,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
+
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/release"
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version"
 )
 
 const maxUpdateBytes = 64 << 20
@@ -18,9 +22,15 @@ const maxUpdateBytes = 64 << 20
 // UpdateOffer is the download the Hub returned on this check-in.
 // The command payload itself stays {id, kind}.
 type UpdateOffer struct {
-	BaseURL      string
-	DownloadURL  string
-	SHA256       string
+	BaseURL     string
+	DownloadURL string
+	SHA256      string
+	Version     string
+	Signature   string
+	// ReleaseKey overrides the built-in release key.
+	ReleaseKey string
+	// Platform overrides this build's platform.
+	Platform     string
 	Executable   string
 	Fetch        func(downloadURL string) ([]byte, error)
 	DeferRestart bool
@@ -39,6 +49,10 @@ func executeUpdate(command Command, rt Runtime) Result {
 	resolved, err := allowedDownloadURL(offer.BaseURL, downloadURL)
 	if err != nil {
 		return Result{ID: command.ID, Status: "refused", Detail: "This update is not available from this Hub."}
+	}
+
+	if message := unsignedReason(offer, checksum); message != "" {
+		return Result{ID: command.ID, Status: "refused", Detail: message}
 	}
 
 	fetch := offer.Fetch
@@ -80,6 +94,30 @@ func executeUpdate(command Command, rt Runtime) Result {
 		return Result{ID: command.ID, Status: "failed", Detail: "The agent could not restart."}
 	}
 	return Result{ID: command.ID, Status: "succeeded"}
+}
+
+// unsignedReason explains why an offer may not be installed, or returns "".
+// The checksum is covered by the signature, so a download that matches it is
+// the build that was signed.
+func unsignedReason(offer *UpdateOffer, checksum string) string {
+	key := offer.ReleaseKey
+	if key == "" {
+		key = release.PublicKey
+	}
+	if key == "" {
+		return ""
+	}
+	platform := offer.Platform
+	if platform == "" {
+		platform = runtime.GOOS + "-" + runtime.GOARCH
+	}
+	if !release.Verify(key, platform, offer.Version, checksum, offer.Signature) {
+		return "This update is not signed for this device."
+	}
+	if !release.Newer(offer.Version, version.Version) {
+		return "This update is not newer than the installed agent."
+	}
+	return ""
 }
 
 func normalizeSHA256(value string) (string, bool) {

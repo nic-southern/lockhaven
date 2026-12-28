@@ -29,6 +29,7 @@ Usage:
   lockhaven-agent run
   lockhaven-agent install-service
   lockhaven-agent uninstall-service
+  lockhaven-agent accept-ssh-keys
   lockhaven-agent version
 `, version.Version)
 }
@@ -133,6 +134,12 @@ func run(args []string) error {
 			return err
 		}
 		agent.RunLoop(nil, nil)
+		return nil
+	case "accept-ssh-keys":
+		if err := agent.AcceptNewSSHKeys(); err != nil {
+			return fmt.Errorf("This device is not enrolled yet.")
+		}
+		fmt.Println("The next check-in may replace the SSH signing keys.")
 		return nil
 	case "install-service":
 		path, err := service.Install()
