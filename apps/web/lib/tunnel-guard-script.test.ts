@@ -48,7 +48,7 @@ list) cat "${root}/$3-$4" 2>/dev/null ;;
 -f) name="$(awk '{print $2"-"$3; exit}' "$2")"; cp "$2" "${root}/$name" ;;
 esac`
   )
-  stub("iptables", "exit 0")
+  stub("iptables", `echo "$@" >> ${root}/iptables-calls; exit 1`)
   stub(
     "docker",
     `case "$1" in
@@ -137,6 +137,8 @@ test("a reboot without a working worker restores peers and firewall", () => {
   h.run()
   assert.equal(h.peers(), PEERS)
   assert.ok(existsSync(h.path("inet-lockhaven_filter")))
+  // Docker's forwarding rules belong to the host setup.
+  assert.ok(!existsSync(h.path("iptables-calls")))
   assert.match(h.sent()[0]!, /not updated the tunnel for 60 minutes/)
 })
 

@@ -56,7 +56,8 @@ restore_peers() {
   done < "${STATE_DIR}/peers"
 }
 
-# Tables are only loaded when missing, never over the worker's own.
+# Tables are only loaded when missing, never over the worker's own. The host
+# keeps its DOCKER-USER rules across a reboot by itself, so leave them alone.
 restore_firewall() {
   local name
   for name in "inet lockhaven_filter" "ip lockhaven_nat"; do
@@ -67,12 +68,6 @@ restore_firewall() {
         || log "Could not restore firewall table ${name}."
     fi
   done
-  # Same rule vpnctl sync-firewall adds.
-  if command -v iptables >/dev/null 2>&1; then
-    iptables -C DOCKER-USER -i "$IFACE" -o "$IFACE" -j ACCEPT 2>/dev/null \
-      || iptables -I DOCKER-USER 1 -i "$IFACE" -o "$IFACE" -j ACCEPT 2>/dev/null \
-      || true
-  fi
 }
 
 # Timed sessions are left out: a saved copy has no record of the time already
