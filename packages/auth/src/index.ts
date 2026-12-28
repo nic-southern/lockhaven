@@ -1,18 +1,32 @@
+import { cimd } from "@better-auth/cimd"
+import { fetchClientMetadataResource } from "@better-auth/cimd/node"
 import { drizzleAdapter } from "@better-auth/drizzle-adapter"
+import { mcp } from "@better-auth/mcp"
 import { passkey } from "@better-auth/passkey"
-import { betterAuth } from "better-auth"
+import { betterAuth, type BetterAuthPlugin } from "better-auth"
 import {
   APIError,
   createAuthMiddleware,
   getSessionFromCtx,
 } from "better-auth/api"
-import { haveIBeenPwned, twoFactor, genericOAuth } from "better-auth/plugins"
+import {
+  genericOAuth,
+  haveIBeenPwned,
+  jwt,
+  twoFactor,
+} from "better-auth/plugins"
 import { sso } from "@better-auth/sso"
 import { eq } from "drizzle-orm"
-// Referenced so declaration emit can name passkey option types.
+// Referenced so declaration emit can name the types these plugins use.
 import type {} from "@simplewebauthn/server"
+import type {} from "better-call"
+import type {} from "zod/v4/core"
 
-import { MIN_PASSWORD_LENGTH } from "@nms/shared"
+import {
+  CONNECTED_APP_SCOPE,
+  connectedAppHostAllowed,
+  MIN_PASSWORD_LENGTH,
+} from "@nms/shared"
 import { db } from "@nms/db/client"
 import * as schema from "@nms/db/schema"
 import {
@@ -22,6 +36,11 @@ import {
 } from "@nms/notifications"
 
 import { recordAuthEvent, requestContextFromHeaders } from "./audit"
+import {
+  connectedAppHosts,
+  connectedAppResource,
+  disconnectApps,
+} from "./connected-apps"
 import { hashPassword, verifyPassword } from "./password"
 import {
   getPlatformSsoConfig,
@@ -34,6 +53,7 @@ import {
 export * from "./access"
 export * from "./api-keys"
 export * from "./audit"
+export * from "./connected-apps"
 export { hashPassword, verifyPassword } from "./password"
 export * from "./sso"
 
@@ -50,9 +70,8 @@ const LOGIN_COMPLETION_PATHS = new Set([
 
 function isSsoCompletionPath(path: string) {
   return (
-    path.startsWith("/oauth2/callback") ||
+    path.startsWith("/callback") ||
     path.startsWith("/sso/callback") ||
-    path.startsWith("/sso/saml2/callback") ||
     path.startsWith("/sso/saml2/sp/acs")
   )
 }
@@ -75,6 +94,14 @@ function loginMethodForPath(path: string) {
 }
 
 type AuthHookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]
+
+/**
+ * True when an app sent someone here. Answering the consent page runs the same
+ * step again from inside that request, and must not ask a second time.
+ */
+function isAppRequest(request: Request | undefined) {
+  return !request || new URL(request.url).pathname.endsWith("/oauth2/authorize")
+}
 
 /** True when the request carried the two-factor challenge cookie. */
 function hasTwoFactorChallenge(ctx: AuthHookContext) {
@@ -141,6 +168,43 @@ function getPasskeyOrigins() {
 const productName =
   process.env.PRODUCT_NAME ?? process.env.APP_NAME ?? "Lockhaven"
 
+const appResource = connectedAppResource(getAuthBaseUrl())
+
+/** Address that apps such as Claude connect to; null without TLS. */
+export function getConnectedAppResource() {
+  return appResource
+}
+
+/**
+ * Sign-in for connected apps. Typed loosely on purpose: nothing calls these
+ * endpoints from code, and their full types are too large to export.
+ */
+function connectedAppPlugins(): BetterAuthPlugin[] {
+  if (!appResource) return []
+  return [
+    jwt({ disableSettingJwtHeader: true }),
+    mcp({
+      loginPage: "/sign-in",
+      consentPage: "/connect-app",
+      resource: appResource,
+      scopes: [CONNECTED_APP_SCOPE, "offline_access"],
+      grantTypes: ["authorization_code", "refresh_token"],
+      // A connection nobody uses for two weeks has to be made again.
+      refreshTokenExpiresIn: 14 * 24 * 60 * 60,
+      // Apps identify themselves with a document on their own site. Nothing
+      // can register itself here.
+      allowDynamicClientRegistration: false,
+      clientPrivileges: () => false,
+    }),
+    cimd({
+      fetchClientMetadataResource,
+      metadataProfile: "mcp-2026-07-28",
+      isMetadataDocumentUrlAllowed: (clientIdUrl) =>
+        connectedAppHostAllowed(clientIdUrl, connectedAppHosts()),
+    }),
+  ]
+}
+
 function isProduction() {
   return process.env.NODE_ENV === "production"
 }
@@ -156,6 +220,9 @@ function bodyEmail(body: unknown): string | null {
 export const auth = betterAuth({
   appName: productName,
   baseURL: getAuthBaseUrl(),
+  // Browser sessions must not be exchanged for tokens signed with the key
+  // that signs tokens for connected apps.
+  disabledPaths: ["/token"],
   secret: process.env.BETTER_AUTH_SECRET ?? process.env.NEXTAUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: "pg",
@@ -181,7 +248,7 @@ export const auth = betterAuth({
     customRules: {
       "/sign-in/email": { window: 60, max: 8 },
       "/sign-in/passkey": { window: 60, max: 15 },
-      "/sign-in/oauth2": { window: 60, max: 15 },
+      "/sign-in/social": { window: 60, max: 15 },
       "/sign-in/sso": { window: 60, max: 15 },
       "/two-factor/verify-totp": { window: 60, max: 8 },
       "/two-factor/verify-backup-code": { window: 300, max: 5 },
@@ -196,6 +263,9 @@ export const auth = betterAuth({
     maxPasswordLength: 256,
     revokeSessionsOnPasswordReset: true,
     resetPasswordTokenExpiresIn: 60 * 60,
+    onPasswordReset: async ({ user }) => {
+      await disconnectApps(user.id)
+    },
     sendResetPassword: async ({ user, url }) => {
       const mail = renderPasswordResetEmail({
         resetUrl: url,
@@ -281,6 +351,11 @@ export const auth = betterAuth({
                 : "Sign in with SSO to continue.",
           })
         }
+      }
+      if (ctx.path === "/oauth2/authorize" && isAppRequest(ctx.request)) {
+        // Always ask. Apps on someone's computer share a public identity, so
+        // an earlier yes says nothing about which program is asking now.
+        return { context: { query: { ...ctx.query, prompt: "consent" } } }
       }
       if (ctx.path === "/sign-out") {
         const session = await getSessionFromCtx(ctx).catch(() => null)
@@ -429,6 +504,24 @@ export const auth = betterAuth({
         return
       }
 
+      if (ctx.path === "/oauth2/consent") {
+        const session = await getSessionFromCtx(ctx).catch(() => null)
+        const body = ctx.body as { accept?: boolean; oauth_query?: string }
+        if (session?.user && body?.accept === true) {
+          await recordAuthEvent({
+            eventType: "app_connected",
+            actorUserId: session.user.id,
+            eventData: {
+              clientId: new URLSearchParams(body.oauth_query ?? "").get(
+                "client_id"
+              ),
+            },
+            request,
+          })
+        }
+        return
+      }
+
       if (ctx.path === "/passkey/verify-registration") {
         const session = await getSessionFromCtx(ctx).catch(() => null)
         if (session?.user) {
@@ -472,6 +565,7 @@ export const auth = betterAuth({
             .update(schema.user)
             .set({ mustChangePassword: false, updatedAt: new Date() })
             .where(eq(schema.user.id, session.user.id))
+          await disconnectApps(session.user.id)
           await recordAuthEvent({
             eventType: "password_changed",
             actorUserId: session.user.id,
@@ -487,6 +581,9 @@ export const auth = betterAuth({
       ) {
         const session = await getSessionFromCtx(ctx).catch(() => null)
         if (session?.user) {
+          if (ctx.path === "/revoke-other-sessions") {
+            await disconnectApps(session.user.id)
+          }
           await recordAuthEvent({
             eventType: "session_revoked",
             actorUserId: session.user.id,
@@ -521,6 +618,7 @@ export const auth = betterAuth({
         userVerification: "required",
       },
     }),
+    ...connectedAppPlugins(),
     ...(isProduction() && process.env.DISABLE_PWNED_PASSWORD_CHECK !== "true"
       ? [haveIBeenPwned()]
       : []),
@@ -573,7 +671,10 @@ export const auth = betterAuth({
                   cert: getPlatformSsoConfig().saml.cert,
                   audience:
                     getPlatformSsoConfig().saml.audience || getAuthBaseUrl(),
-                  callbackUrl: `${getAuthBaseUrl()}/api/auth/sso/saml2/callback/${getPlatformSsoConfig().saml.providerId}`,
+                  callbackUrl: `${getAuthBaseUrl()}/api/auth/sso/saml2/sp/acs/${getPlatformSsoConfig().saml.providerId}`,
+                  idpMetadata: getPlatformSsoConfig().saml.metadataXml
+                    ? { metadata: getPlatformSsoConfig().saml.metadataXml }
+                    : { entityID: getPlatformSsoConfig().issuer },
                   spMetadata: {
                     entityID: getAuthBaseUrl(),
                     binding: "post",

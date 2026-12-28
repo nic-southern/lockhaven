@@ -37,6 +37,7 @@ export {
   siteOpenForTarget,
 } from "./alert-runtime"
 export * from "./context"
+export { startAccessSession } from "./access-sessions"
 export * from "./list"
 export * from "./reporting-data"
 export * from "./router"

@@ -11,6 +11,7 @@ import {
 import { toast } from "sonner"
 
 import { ChangePasswordForm } from "@/components/auth/change-password-form"
+import { ConnectedAppsCard } from "@/components/auth/connected-apps-card"
 import { PasskeyManager } from "@/components/auth/passkey-manager"
 import { TotpEnrollment } from "@/components/auth/totp-enrollment"
 import { Badge } from "@/components/ui/badge"
@@ -174,7 +175,7 @@ function SessionsPanel() {
         open={confirmOthers}
         onOpenChange={setConfirmOthers}
         title="Sign out everywhere else?"
-        description="Every other browser and device will need to sign in again."
+        description="Every other browser and device will need to sign in again, and connected apps are disconnected."
         confirmLabel="Sign out others"
         pending={pending}
         onConfirm={() => void revokeOthers()}
@@ -356,9 +357,11 @@ export default function AccountPage() {
         <div className="flex flex-col gap-6">
           <SessionsPanel />
 
+          <ConnectedAppsCard />
+
           <SectionCard
             title="Password"
-            description="Changing your password signs out every other session."
+            description="Changing your password signs out every other session and disconnects connected apps."
           >
             <ChangePasswordForm />
           </SectionCard>

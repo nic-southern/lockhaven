@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator"
 import { FormField } from "@/components/dashboard/form-field"
 import { authClient, signIn } from "@/lib/auth-client"
 import { getClientProductName } from "@/lib/product-name"
+import { connectAppResumePath } from "@nms/shared"
 import {
   resolveSsoStart,
   ssoRedirectUrl,
@@ -31,7 +32,9 @@ function safeNextPath(value: string | null) {
 
 function SignInForm() {
   const searchParams = useSearchParams()
-  const nextPath = safeNextPath(searchParams.get("next"))
+  const nextPath =
+    connectAppResumePath(searchParams.toString()) ??
+    safeNextPath(searchParams.get("next"))
   const reason = searchParams.get("reason")
   const productName = getClientProductName()
 
@@ -107,8 +110,8 @@ function SignInForm() {
         }
         return
       }
-      const result = await signIn.oauth2({
-        providerId: start.providerId,
+      const result = await signIn.social({
+        provider: start.providerId,
         callbackURL: nextPath,
         errorCallbackURL: "/sign-in?reason=sso",
       })

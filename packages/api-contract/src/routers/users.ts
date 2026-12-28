@@ -18,6 +18,7 @@ import {
 import { z } from "zod"
 
 import {
+  disconnectApps,
   hashPassword,
   hasPlatformWideAccess,
   type ActorPrincipal,
@@ -193,7 +194,9 @@ function assertOrganizationManageable(
   }
 }
 
+/** Signs a person out everywhere, apps they connected included. */
 async function revokeAllSessions(ctx: ApiContext, userId: string) {
+  await disconnectApps(userId)
   const deleted = await ctx.db
     .delete(session)
     .where(eq(session.userId, userId))

@@ -55,7 +55,7 @@ export function TotpEnrollment({
         password,
         issuer: productName,
       })
-      if (result.error || !result.data) {
+      if (result.error || result.data?.method !== "totp") {
         setError(
           result.error?.status === 429
             ? "Too many attempts. Wait a minute and try again."

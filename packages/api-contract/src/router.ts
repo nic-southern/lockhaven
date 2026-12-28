@@ -37,6 +37,7 @@ import { accessSessionsRouter } from "./routers/access-sessions"
 import { auditRouter } from "./routers/activity"
 import { alertsRouter } from "./routers/alerts"
 import { apiKeysRouter } from "./routers/api-keys"
+import { connectedAppsRouter } from "./routers/connected-apps"
 import { alertPoliciesRouter } from "./routers/alert-policies"
 import { assetsRouter } from "./routers/assets"
 import { customFieldsRouter } from "./routers/custom-fields"
@@ -1060,6 +1061,7 @@ export const appRouter = createTRPCRouter({
   access: accessRouter,
   users: usersRouter,
   apiKeys: apiKeysRouter,
+  connectedApps: connectedAppsRouter,
   logExport: logExportRouter,
   notifications: notificationsRouter,
   tickets: ticketsRouter,

@@ -24,7 +24,7 @@
     "@nms/shared": "workspace:*",
     "@nms/vpn": "workspace:*",
     "@trpc/server": "^11.7.2",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.4",
     "ioredis": "^5.10.1",
     "pg": "^8.16.3",
     "zod": "^4.6.7"

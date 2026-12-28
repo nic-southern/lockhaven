@@ -42,14 +42,12 @@ SSO stays off until `SSO_OIDC_CLIENT_SECRET` is a real secret (not
 
 Redirect URIs for the `lockhaven` client:
 
-- `{APP_BASE_URL}/api/auth/oauth2/callback/lockhaven`
 - `{APP_BASE_URL}/api/auth/callback/lockhaven`
-- `{APP_BASE_URL}/api/auth/oauth2/callback/sso` (legacy provider id)
-- `{APP_BASE_URL}/api/auth/callback/sso`
+- `{APP_BASE_URL}/api/auth/callback/sso` (legacy provider id)
 
 SAML assertion consumer URL, when an organization uses its own provider:
 
-- `{APP_BASE_URL}/api/auth/sso/saml2/callback/org-<organization-id>`
+- `{APP_BASE_URL}/api/auth/sso/saml2/sp/acs/org-<organization-id>`
 
 ## Behavior
 

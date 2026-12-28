@@ -1,6 +1,5 @@
 "use client"
 
-import { genericOAuthClient } from "better-auth/client/plugins"
 import { ssoClient } from "@better-auth/sso/client"
 import { passkeyClient } from "@better-auth/passkey/client"
 import { twoFactorClient } from "better-auth/client/plugins"
@@ -14,7 +13,6 @@ export const authClient = createAuthClient({
       },
     }),
     passkeyClient(),
-    genericOAuthClient(),
     ssoClient(),
   ],
 })

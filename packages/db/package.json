@@ -31,7 +31,7 @@
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1197.0",
     "@nms/shared": "workspace:*",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.16.3",
     "pg-connection-string": "^2.13.0",
     "zod": "^4.6.7"
