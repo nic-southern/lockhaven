@@ -88,6 +88,12 @@ variable "github_repository" {
   default     = ""
 }
 
+variable "github_environment" {
+  description = "GitHub environment the Deploy workflow runs in. It must require a reviewer and allow only the main branch."
+  type        = string
+  default     = "production"
+}
+
 variable "github_oidc_provider_arn" {
   description = "ARN of an existing GitHub OIDC provider in this account. Empty creates one when github_repository is set."
   type        = string

@@ -7,6 +7,10 @@ name: Deploy
 # runs the update on the hub with SSM Run Command. Both come from
 # infra/terraform-aws (outputs deploy_role_arn and hub_instance_id).
 #
+# The job runs in the "production" environment, which waits for a reviewer to
+# approve it. The IAM role trusts that environment only, so set up its
+# reviewer and main-only branch rule first (docs/deployment.md).
+#
 # Repository variables (Settings -> Secrets and variables -> Actions ->
 # Variables):
 #   AWS_DEPLOY_ROLE_ARN   Terraform output deploy_role_arn
@@ -27,6 +31,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: read
       id-token: write
