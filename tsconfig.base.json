@@ -26,6 +26,9 @@
         "./packages/shared/src/session-recording"
       ],
       "@nms/api-contract": ["./packages/api-contract/src/index"],
+      "@nms/api-contract/ssh-signer": [
+        "./packages/api-contract/src/ssh-signer"
+      ],
       "@nms/auth": ["./packages/auth/src/index"],
       "@nms/auth/server": ["./packages/auth/src/server"],
       "@nms/vpn": ["./packages/vpn/src/index"],

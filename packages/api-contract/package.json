@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/api-contract/src/index.d.ts",
       "default": "./dist/api-contract/src/index.js"
+    },
+    "./ssh-signer": {
+      "types": "./dist/api-contract/src/ssh-signer.d.ts",
+      "default": "./dist/api-contract/src/ssh-signer.js"
     }
   },
   "scripts": {
