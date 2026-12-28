@@ -108,4 +108,9 @@ compose run --rm migrate
 echo "Starting application services..."
 compose up -d --remove-orphans
 
+# Each pull leaves the replaced image behind without a tag. Only those are
+# removed; a failure here must not fail a finished deploy.
+echo "Removing replaced images..."
+docker image prune --force || echo "Could not remove old images." >&2
+
 echo "Update complete."
