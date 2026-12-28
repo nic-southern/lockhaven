@@ -246,7 +246,7 @@ func (c *console) call(procedure string, input object) (any, error) {
 			return nil, err
 		}
 		cert := &ssh.Certificate{
-			Key: key, CertType: ssh.UserCert, KeyId: group, ValidPrincipals: []string{"tech"},
+			Key: key, CertType: ssh.UserCert, KeyId: group, ValidPrincipals: loginUsers,
 			ValidAfter:  uint64(time.Now().Add(-time.Minute).Unix()), // #nosec G115
 			ValidBefore: uint64(s.expires.Unix()),                    // #nosec G115
 			Permissions: ssh.Permissions{Extensions: map[string]string{"permit-pty": ""}},
@@ -254,10 +254,16 @@ func (c *console) call(procedure string, input object) (any, error) {
 		if err := cert.SignCert(rand.Reader, c.ca); err != nil {
 			return nil, err
 		}
-		return object{"certificates": []string{string(ssh.MarshalAuthorizedKey(cert))}}, nil
+		return object{
+			"certificates": []string{string(ssh.MarshalAuthorizedKey(cert))}, "loginUsers": loginUsers,
+		}, nil
 	}
 	return nil, fmt.Errorf("the stand-in Console does not have %s", procedure)
 }
+
+// loginUsers are the accounts certificates work for, in the order the real
+// Console gives them.
+var loginUsers = []string{"root", "tech"}
 
 func targetDevice(input object) string {
 	target, _ := input["target"].(map[string]any)

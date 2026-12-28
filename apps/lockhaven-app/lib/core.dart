@@ -5,6 +5,7 @@ import "dart:io";
 import "dart:typed_data";
 
 import "package:ffi/ffi.dart";
+import "package:lockhaven_app/phone.dart";
 
 typedef _EventNative = Void Function(Int32, Int64, Pointer<Void>, Int64);
 
@@ -54,8 +55,9 @@ class Core {
   late final _shellWrite = _lib.lookupFunction<
       Int32 Function(Int64, Pointer<Uint8>, Int64),
       int Function(int, Pointer<Uint8>, int)>("lh_shell_write");
-  late final _shellRead = _lib.lookupFunction<Void Function(Int64, Int64),
-      void Function(int, int)>("lh_shell_read");
+  late final _shellRead =
+      _lib.lookupFunction<Void Function(Int64, Int64), void Function(int, int)>(
+          "lh_shell_read");
   late final _shellResize = _lib.lookupFunction<
       Void Function(Int64, Int32, Int32),
       void Function(int, int, int)>("lh_shell_resize");
@@ -70,10 +72,11 @@ class Core {
   late final _screenKey = _lib.lookupFunction<
       Void Function(Int64, Uint32, Int32),
       void Function(int, int, int)>("lh_screen_key");
-  late final _close = _lib.lookupFunction<Void Function(Int64),
-      void Function(int)>("lh_close");
+  late final _close =
+      _lib.lookupFunction<Void Function(Int64), void Function(int)>("lh_close");
 
   static String _path() {
+    if (Platform.isAndroid) return "liblockhaven_core.so";
     const override = String.fromEnvironment("CORE_LIBRARY");
     if (override.isNotEmpty) return override;
     final app = File(Platform.resolvedExecutable).parent.path;
@@ -118,6 +121,9 @@ class Core {
   }
 
   Future<Object?> ask(String what, [Map<String, Object?> fields = const {}]) {
+    if (Platform.isAndroid && what.startsWith("secret.")) {
+      return Phone.secret(what, fields);
+    }
     final id = newId();
     final done = Completer<Object?>();
     _replies[id] = done;
@@ -171,8 +177,7 @@ class ScreenBuffer {
   /// are only valid until the next call.
   ({Uint8List pixels, int width, int height})? read() {
     for (var attempt = 0; attempt < 3; attempt++) {
-      final copied =
-          _core._screenCopy(_id, _pixels, _length, _size, _size + 1);
+      final copied = _core._screenCopy(_id, _pixels, _length, _size, _size + 1);
       final width = _size[0], height = _size[1];
       if (copied == 1) {
         return (

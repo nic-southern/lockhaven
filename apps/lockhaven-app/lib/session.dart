@@ -26,7 +26,10 @@ abstract class Link extends ChangeNotifier implements CoreListener {
   final Core core;
   final Device device;
   final Service service;
-  final String user;
+
+  /// The account on the device. Changes when the device only has another one
+  /// that certificates work for.
+  String user;
   final String reason;
 
   /// Where typing goes, so a new connection can take the keyboard from the
@@ -135,12 +138,35 @@ class ShellLink extends Link {
   ShellLink(Core core, Device device, String user, String reason)
       : super(core, device, Service.ssh, user, reason) {
     terminal
-      ..onOutput = ((text) => core.type(id, text))
+      ..onOutput = ((text) => core.type(id, _held(text)))
       ..onResize = (columns, rows, _, _) {
         core.resizeShell(id, columns, rows);
       };
     _decoder = const Utf8Decoder(allowMalformed: true)
         .startChunkedConversion(_TerminalSink(terminal));
+  }
+
+  /// The text picked in the terminal.
+  final selection = TerminalController();
+
+  /// Set by the buttons a phone shows for these keys, for the next key only.
+  final ctrl = ValueNotifier(false);
+  final alt = ValueNotifier(false);
+
+  String _held(String text) {
+    if (!ctrl.value && !alt.value) return text;
+    final withCtrl = ctrl.value ? controlled(text) : text;
+    final all = alt.value ? "\x1b$withCtrl" : withCtrl;
+    ctrl.value = alt.value = false;
+    return all;
+  }
+
+  @override
+  void dispose() {
+    selection.dispose();
+    ctrl.dispose();
+    alt.dispose();
+    super.dispose();
   }
 
   final terminal = Terminal(maxLines: 10000);
@@ -175,6 +201,14 @@ class ShellLink extends Link {
   @override
   void onOutput(Uint8List data) =>
       _decoder.addSlice(data, 0, data.length, false);
+}
+
+/// What a terminal gets for Control and a character.
+String controlled(String text) {
+  if (text.length != 1) return text;
+  final code = text.toUpperCase().codeUnitAt(0);
+  if (code == 0x20) return "\x00";
+  return code >= 0x40 && code < 0x60 ? String.fromCharCode(code - 0x40) : text;
 }
 
 class _TerminalSink implements Sink<String> {

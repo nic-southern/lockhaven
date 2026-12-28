@@ -7,6 +7,7 @@ import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/link.dart";
 import "package:lockhaven_app/session.dart";
+import "package:lockhaven_app/theme.dart";
 
 const _loginSecret = "login";
 const _tunnelSecret = "tunnel";
@@ -31,7 +32,13 @@ class Settings {
   final Map<String, dynamic> _values;
 
   String get hub => _values["hub"] as String? ?? "";
-  set hub(String value) => _set("hub", value);
+  set hub(String value) {
+    _set("hub", value);
+    _set("hubs", {value, ...hubs}.take(5).toList());
+  }
+
+  /// Workspaces the person signed in to before, newest first.
+  List<String> get hubs => {if (hub.isNotEmpty) hub, ..._list("hubs")}.toList();
 
   List<String> get recent => _list("recent");
   List<String> get reasons => _list("reasons");
@@ -67,8 +74,13 @@ class Settings {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.core, this.settings, {Hub Function(Login login)? connect})
-      : _connect = connect ?? Hub.new {
+  AppState(
+    this.core,
+    this.settings, {
+    String? computer,
+    Hub Function(Login login)? connect,
+  })  : tunnelLabel = "Lockhaven app on ${computer ?? Platform.localHostname}",
+        _connect = connect ?? Hub.new {
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
@@ -101,7 +113,7 @@ class AppState extends ChangeNotifier {
   String linkProblem = "";
 
   /// This computer's VPN profile in the Console.
-  final tunnelLabel = "Lockhaven app on ${Platform.localHostname}";
+  final String tunnelLabel;
 
   /// Newest last.
   final links = <Link>[];
@@ -122,8 +134,7 @@ class AppState extends ChangeNotifier {
     try {
       final saved = await core.ask("secret.get", {"name": _loginSecret});
       if (saved is String) {
-        final login =
-            Login.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+        final login = Login.fromJson(jsonDecode(saved) as Map<String, dynamic>);
         if (login.expiresAt.isAfter(DateTime.now())) _use(login);
       }
     } on CoreException {
@@ -153,7 +164,7 @@ class AppState extends ChangeNotifier {
     } on HubException catch (error) {
       signInError = error.message;
     } on SocketException {
-      signInError = "Could not start the sign-in on this computer.";
+      signInError = "Could not start the sign-in on $here.";
     } finally {
       signingIn = null;
       notifyListeners();
@@ -257,12 +268,13 @@ class AppState extends ChangeNotifier {
         for (final session in _sessions)
           if (session.expiresAt.isAfter(now) &&
               // One that covers more devices stays listed for the others.
-              !(session.devices.length == 1 && links.any(
-                (link) =>
-                    link.access?.groupId == session.groupId &&
-                    !link.released &&
-                    (link.live || !link.joined),
-              )))
+              !(session.devices.length == 1 &&
+                  links.any(
+                    (link) =>
+                        link.access?.groupId == session.groupId &&
+                        !link.released &&
+                        (link.live || !link.joined),
+                  )))
             session,
       ];
 
@@ -336,8 +348,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<Link> linksFor(String deviceId) =>
-      [for (final link in links) if (link.device.id == deviceId) link];
+  List<Link> linksFor(String deviceId) => [
+        for (final link in links)
+          if (link.device.id == deviceId) link
+      ];
 
   Link? openLink(String deviceId, Service service) => links
       .where(
@@ -432,20 +446,39 @@ class AppState extends ChangeNotifier {
     final access = link.access;
     if (access == null) return;
     link.set(Phase.opening, "Connecting");
+    final wanted = link.user;
+    final refused = <String>{};
+    var users = const <String>[];
     // A new tunnel can take the hub a while to let in, so an unanswered try
     // gets a second one.
     for (var attempt = 0;; attempt++) {
       link.renew();
       final id = link.id;
       try {
-        await link.connect(certificates: await _certificates(link));
+        final given = await _certificates(link);
+        users = given.users;
+        await link.connect(certificates: given.certificates);
         if (!link.live) return;
+        if (link.user != wanted) {
+          settings.rememberUser(link.device.id, link.user);
+        }
         if (link.service == Service.vnc) {
           _screenPasswords[link.device.id] = link.password;
         }
         return link.opened();
       } on CoreException catch (error) {
         if (link.id != id || !link.live) return;
+        if ((error.code == "login" || error.code == "no_keys") &&
+            link.password.isEmpty) {
+          // Not every device has each account that certificates work for. A
+          // name the person came up with is left alone.
+          refused.add(link.user);
+          final next = users.contains(wanted)
+              ? users.where((user) => !refused.contains(user)).firstOrNull
+              : null;
+          link.user = next ?? wanted;
+          if (next != null) continue;
+        }
         switch (error.code) {
           case "no_answer" when attempt == 0:
             link.set(Phase.opening, "Still waiting for the device");
@@ -462,7 +495,9 @@ class AppState extends ChangeNotifier {
           case "no_keys":
             link.set(
               Phase.needsPassword,
-              "The app found no SSH key on this computer.",
+              touch
+                  ? "This device did not accept a certificate."
+                  : "The app found no SSH key on this computer.",
             );
           case "login" || "password":
             link.set(Phase.needsPassword, _passwordWanted(link));
@@ -509,18 +544,21 @@ class AppState extends ChangeNotifier {
 
   /// Login certificates for this session, where the device accepts them.
   /// Without one, the person's own keys are tried.
-  Future<List<String>> _certificates(Link link) async {
+  Future<({List<String> certificates, List<String> users})> _certificates(
+    Link link,
+  ) async {
+    const none = (certificates: <String>[], users: <String>[]);
     final hub = this.hub;
     if (link.service != Service.ssh ||
         !link.device.certificates ||
         hub == null) {
-      return const [];
+      return none;
     }
     try {
       final key = await core.ask("shell.key", {"session": link.id}) as String;
       return await hub.certificates(link.access!.groupId, key);
     } on Exception {
-      return const [];
+      return none;
     }
   }
 

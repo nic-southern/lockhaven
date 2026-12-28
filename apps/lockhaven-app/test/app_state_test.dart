@@ -120,6 +120,7 @@ void main() {
         "accessSessions.start" => started,
         "accessSessions.sshCertificate" => {
             "certificates": ["certificate"],
+            "loginUsers": ["root", "tech"],
           },
         "accessSessions.screenPassword" => {"password": savedPassword},
         _ => <String, Object>{},
@@ -292,6 +293,51 @@ void main() {
     final other = await open(await signedIn(), Service.ssh) as ShellLink;
     expect(other.login, "Certificate");
     expect(other.missedCertificate, isFalse);
+  });
+
+  test("a device without the usual account is opened with the other", () async {
+    core.failures = {
+      "shell.open": ["login"],
+    };
+    final state = await signedIn();
+    final link = await open(state, Service.ssh);
+    expect(link.phase, Phase.open);
+    expect(core.requests["shell.open"]!["user"], "root");
+    expect(core.requests["shell.open"]!["certificates"], ["certificate"]);
+    expect(state.settings.userFor(device.id), "root");
+    expect(names().where((name) => name == "accessSessions.start").length, 1);
+  });
+
+  test("when no account is accepted the first one is asked about", () async {
+    core.failures = {
+      "shell.open": ["login", "no_keys", "login"],
+    };
+    final state = await signedIn();
+    final link = await open(state, Service.ssh);
+    expect(link.phase, Phase.needsPassword);
+    expect(link.user, "tech");
+    // A password belongs to one account, so it is not tried on the other.
+    await state.submitPassword(link, "wrong");
+    expect(link.phase, Phase.needsPassword);
+    expect(core.requests["shell.open"]!["user"], "tech");
+    expect(core.asked.where((name) => name == "shell.open").length, 3);
+    expect(state.settings.userFor(device.id), "tech");
+  });
+
+  test("a name the person typed is not swapped for another", () async {
+    core.failures = {
+      "shell.open": ["login"],
+    };
+    final state = await signedIn();
+    await state.open(
+      device,
+      Service.ssh,
+      user: "someone",
+      minutes: 60,
+      reason: "Test",
+    );
+    expect(state.links.last.phase, Phase.needsPassword);
+    expect(core.requests["shell.open"]!["user"], "someone");
   });
 
   test("a device that never answers is tried twice", () async {

@@ -18,6 +18,9 @@ migration:
     - platform: linux
       create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
       base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+    - platform: android
+      create_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+      base_revision: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
 
   # User provided section
 

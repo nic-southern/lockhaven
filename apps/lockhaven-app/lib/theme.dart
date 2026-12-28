@@ -1,6 +1,20 @@
 import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
 
+/// Whether this is a phone or tablet.
+bool get touch =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+/// What the app runs on, in a sentence.
+String get here => touch ? "this phone" : "this computer";
+
+/// Whether the window is too small for a sidebar.
+bool compact(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width < 720 || size.height < 480;
+}
+
 const online = Color(0xFF22A06B);
 const offline = Color(0xFFA5B1B5);
 
@@ -28,7 +42,7 @@ ThemeData appTheme(Brightness brightness) {
   return ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: colors.surface,
-    visualDensity: VisualDensity.compact,
+    visualDensity: touch ? VisualDensity.standard : VisualDensity.compact,
     splashFactory: NoSplash.splashFactory,
     fontFamily: defaultTargetPlatform == TargetPlatform.linux ? "Inter" : null,
     fontFamilyFallback: const ["Noto Sans", "Cantarell", "DejaVu Sans"],
@@ -101,6 +115,36 @@ class Choice extends StatelessWidget {
       ),
     );
   }
+}
+
+typedef MenuChoice = ({String label, VoidCallback onTap, bool danger});
+
+MenuChoice choice(String label, VoidCallback onTap, {bool danger = false}) =>
+    (label: label, onTap: onTap, danger: danger);
+
+/// Opens a menu next to the button that [button] belongs to. It is a page of
+/// its own, so a phone's back gesture closes only the menu.
+Future<void> openMenu(BuildContext button, List<MenuChoice> choices) async {
+  final colors = Theme.of(button).colorScheme;
+  final box = button.findRenderObject()! as RenderBox;
+  final all =
+      Navigator.of(button).overlay!.context.findRenderObject()! as RenderBox;
+  final place = box.localToGlobal(Offset.zero, ancestor: all) & box.size;
+  final picked = await showMenu<VoidCallback>(
+    context: button,
+    position: RelativeRect.fromRect(place, Offset.zero & all.size),
+    items: [
+      for (final choice in choices)
+        PopupMenuItem(
+          value: choice.onTap,
+          child: Text(
+            choice.label,
+            style: choice.danger ? TextStyle(color: colors.error) : null,
+          ),
+        ),
+    ],
+  );
+  picked?.call();
 }
 
 String clock(Duration left) {

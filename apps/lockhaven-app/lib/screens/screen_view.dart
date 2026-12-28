@@ -3,7 +3,9 @@ import "dart:ui" as ui;
 import "package:flutter/gestures.dart";
 import "package:flutter/services.dart";
 import "package:lockhaven_app/keys.dart";
+import "package:lockhaven_app/screens/phone_typing.dart";
 import "package:lockhaven_app/session.dart";
+import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
 
 /// A device's screen. It only shows until the person takes control.
@@ -18,7 +20,10 @@ class ScreenView extends StatefulWidget {
 
 class _ScreenViewState extends State<ScreenView> {
   final _down = <PhysicalKeyboardKey, int>{};
+  final _zoom = TransformationController();
+  final _typing = FocusNode();
   bool _fit = true;
+  bool _dragging = false;
   int _x = 0;
   int _y = 0;
 
@@ -37,6 +42,8 @@ class _ScreenViewState extends State<ScreenView> {
   void dispose() {
     link.onCopied = null;
     _focus.removeListener(_onFocus);
+    _zoom.dispose();
+    _typing.dispose();
     super.dispose();
   }
 
@@ -55,7 +62,8 @@ class _ScreenViewState extends State<ScreenView> {
   void _setControl(bool on) {
     if (!on) _releaseKeys();
     link.takeControl(on);
-    if (on) _focus.requestFocus();
+    if (on && !touch) _focus.requestFocus();
+    if (!on) _typing.unfocus();
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
@@ -65,8 +73,8 @@ class _ScreenViewState extends State<ScreenView> {
       if (keysym != null) link.core.pressKey(link.id, keysym, down: false);
       return KeyEventResult.handled;
     }
-    final keysym = _down[event.physicalKey] ??
-        keysymOf(event.logicalKey, event.character);
+    final keysym =
+        _down[event.physicalKey] ?? keysymOf(event.logicalKey, event.character);
     if (keysym != null) {
       _down[event.physicalKey] = keysym;
       link.core.pressKey(link.id, keysym, down: true);
@@ -81,56 +89,112 @@ class _ScreenViewState extends State<ScreenView> {
     for (final keysym in keysyms.reversed) {
       link.core.pressKey(link.id, keysym, down: false);
     }
-    _focus.requestFocus();
+    // On a phone that would put its keyboard away.
+    if (!touch) _focus.requestFocus();
   }
 
-  Future<void> _typeClipboard() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    for (final rune in (data?.text ?? "").runes) {
+  void _type(String text) {
+    if (!_active) return;
+    for (final rune in text.runes) {
       if (rune != 0x0d) _press([keysymFor(rune)]);
     }
   }
 
-  void _onPointer(PointerEvent event, double scale) {
-    if (!_active) return;
+  void _moveTo(Offset position, double scale, int buttons) {
     final image = link.picture.value;
-    if (image == null) return;
-    _x = (event.localPosition.dx / scale).floor().clamp(0, image.width - 1);
-    _y = (event.localPosition.dy / scale).floor().clamp(0, image.height - 1);
+    if (!_active || image == null) return;
+    _x = (position.dx / scale).floor().clamp(0, image.width - 1);
+    _y = (position.dy / scale).floor().clamp(0, image.height - 1);
+    link.core.movePointer(link.id, _x, _y, buttons);
+  }
+
+  void _click(Offset position, double scale, int button) {
+    _moveTo(position, scale, 0);
+    _moveTo(position, scale, button);
+    _moveTo(position, scale, 0);
+  }
+
+  void _turnWheel(int button) => link.core
+    ..movePointer(link.id, _x, _y, button)
+    ..movePointer(link.id, _x, _y, 0);
+
+  Future<void> _typeClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    _type(data?.text ?? "");
+  }
+
+  void _onPointer(PointerEvent event, double scale) {
+    // Fingers have gestures of their own.
+    if (event.kind == PointerDeviceKind.touch) return;
     var buttons = 0;
     if (event.buttons & kPrimaryButton != 0) buttons |= 1;
     if (event.buttons & kMiddleMouseButton != 0) buttons |= 2;
     if (event.buttons & kSecondaryButton != 0) buttons |= 4;
-    link.core.movePointer(link.id, _x, _y, buttons);
+    _moveTo(event.localPosition, scale, buttons);
   }
 
   void _onScroll(PointerSignalEvent event) {
     if (!_active || event is! PointerScrollEvent) return;
     // Handled here, so the view itself doesn't scroll as well.
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      final button = event.scrollDelta.dy < 0 ? 8 : 16;
-      link.core
-        ..movePointer(link.id, _x, _y, button)
-        ..movePointer(link.id, _x, _y, 0);
+      _turnWheel(event.scrollDelta.dy < 0 ? 8 : 16);
     });
   }
 
+  /// A tap clicks. Holding a finger down gives a right click, or drags once
+  /// the finger moves. Two fingers zoom, and one moves a zoomed picture.
+  Widget _fingers(double scale, Widget child) => GestureDetector(
+        supportedDevices: const {PointerDeviceKind.touch},
+        onTapUp: (tap) => _click(tap.localPosition, scale, 1),
+        onLongPressStart: (press) {
+          if (!_active) return;
+          _dragging = false;
+          HapticFeedback.mediumImpact();
+          _moveTo(press.localPosition, scale, 0);
+        },
+        onLongPressMoveUpdate: (press) {
+          if (!_dragging) {
+            if (press.localOffsetFromOrigin.distance < 6) return;
+            _dragging = true;
+            _moveTo(
+              press.localPosition - press.localOffsetFromOrigin,
+              scale,
+              1,
+            );
+          }
+          _moveTo(press.localPosition, scale, 1);
+        },
+        onLongPressEnd: (press) {
+          if (_dragging) {
+            _moveTo(press.localPosition, scale, 0);
+          } else {
+            _click(press.localPosition, scale, 4);
+          }
+          _dragging = false;
+        },
+        child: child,
+      );
+
   Widget _picture(ui.Image image, double scale) => Listener(
         onPointerDown: (event) {
-          _focus.requestFocus();
+          if (event.kind != PointerDeviceKind.touch) _focus.requestFocus();
           _onPointer(event, scale);
         },
         onPointerMove: (event) => _onPointer(event, scale),
         onPointerUp: (event) => _onPointer(event, scale),
         onPointerHover: (event) => _onPointer(event, scale),
         onPointerSignal: _onScroll,
-        child: SizedBox(
-          width: image.width * scale,
-          height: image.height * scale,
-          child: RawImage(
-            image: image,
-            fit: BoxFit.fill,
-            filterQuality: scale < 1 ? FilterQuality.medium : FilterQuality.low,
+        child: _fingers(
+          scale,
+          SizedBox(
+            width: image.width * scale,
+            height: image.height * scale,
+            child: RawImage(
+              image: image,
+              fit: BoxFit.fill,
+              filterQuality:
+                  scale < 1 ? FilterQuality.medium : FilterQuality.low,
+            ),
           ),
         ),
       );
@@ -150,7 +214,7 @@ class _ScreenViewState extends State<ScreenView> {
                     builder: (context, image, _) {
                       if (image == null) return const SizedBox.expand();
                       final ratio = MediaQuery.devicePixelRatioOf(context);
-                      if (!_fit) {
+                      if (!_fit && !touch) {
                         return SingleChildScrollView(
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
@@ -160,9 +224,17 @@ class _ScreenViewState extends State<ScreenView> {
                       }
                       final wide = space.maxWidth / image.width;
                       final high = space.maxHeight / image.height;
-                      return Center(
+                      final whole = Center(
                         child: _picture(image, wide < high ? wide : high),
                       );
+                      return touch
+                          ? InteractiveViewer(
+                              transformationController: _zoom,
+                              minScale: 1,
+                              maxScale: 10,
+                              child: whole,
+                            )
+                          : whole;
                     },
                   ),
                 ),
@@ -173,8 +245,35 @@ class _ScreenViewState extends State<ScreenView> {
         ),
       );
 
+  /// Opens the phone's keyboard.
+  Widget _keyboard() => Stack(
+        children: [
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: PhoneTyping(
+              focus: _typing,
+              onText: _type,
+              onBackspace: () => _active ? _press([0xff08]) : null,
+              onEnter: () => _active ? _press([0xff0d]) : null,
+            ),
+          ),
+          ListenableBuilder(
+            listenable: _typing,
+            builder: (_, _) => IconButton.outlined(
+              onPressed: () =>
+                  _typing.hasFocus ? _typing.unfocus() : _typing.requestFocus(),
+              tooltip: _typing.hasFocus ? "Hide keyboard" : "Keyboard",
+              icon: Icon(
+                _typing.hasFocus ? Icons.keyboard_hide : Icons.keyboard,
+              ),
+            ),
+          ),
+        ],
+      );
+
   Widget _controls() => Padding(
-        padding: const EdgeInsets.all(10),
+        padding: EdgeInsets.all(touch ? 4 : 10),
         child: Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -184,36 +283,43 @@ class _ScreenViewState extends State<ScreenView> {
               onPressed: () => _setControl(!link.control),
               child: Text(link.control ? "Stop control" : "Take control"),
             ),
-            OutlinedButton(
-              onPressed: () => setState(() => _fit = !_fit),
-              child: Text(_fit ? "Actual size" : "Fit"),
-            ),
+            if (!touch)
+              OutlinedButton(
+                onPressed: () => setState(() => _fit = !_fit),
+                child: Text(_fit ? "Actual size" : "Fit"),
+              ),
+            if (touch && link.control) _keyboard(),
+            if (touch && link.control)
+              for (final (label, icon, button) in const [
+                ("Scroll up", Icons.keyboard_arrow_up, 8),
+                ("Scroll down", Icons.keyboard_arrow_down, 16),
+              ])
+                IconButton.outlined(
+                  onPressed: () => _turnWheel(button),
+                  tooltip: label,
+                  icon: Icon(icon),
+                ),
             if (link.control)
-              MenuAnchor(
-                menuChildren: [
-                  MenuItemButton(
-                    onPressed: () => _press([0xffe3, 0xffe9, 0xffff]),
-                    child: const Text("Ctrl Alt Delete"),
-                  ),
-                  MenuItemButton(
-                    onPressed: () => _press([0xffe9, 0xff09]),
-                    child: const Text("Alt Tab"),
-                  ),
-                  MenuItemButton(
-                    onPressed: () => _press([0xffe9, 0xffc1]),
-                    child: const Text("Alt F4"),
-                  ),
-                  MenuItemButton(
-                    onPressed: () => _press([0xffeb]),
-                    child: const Text("Super"),
-                  ),
-                  MenuItemButton(
-                    onPressed: _typeClipboard,
-                    child: const Text("Type my clipboard"),
-                  ),
-                ],
-                builder: (context, menu, _) => OutlinedButton(
-                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+              Builder(
+                builder: (button) => OutlinedButton(
+                  onPressed: () => openMenu(button, [
+                    for (final (label, keysyms) in [
+                      if (touch) ...const [
+                        ("Escape", [0xff1b]),
+                        ("Tab", [0xff09]),
+                        ("Page up", [0xff55]),
+                        ("Page down", [0xff56]),
+                      ],
+                      ...const [
+                        ("Ctrl Alt Delete", [0xffe3, 0xffe9, 0xffff]),
+                        ("Alt Tab", [0xffe9, 0xff09]),
+                        ("Alt F4", [0xffe9, 0xffc1]),
+                        ("Super", [0xffeb]),
+                      ],
+                    ])
+                      choice(label, () => _press(keysyms)),
+                    choice("Type my clipboard", _typeClipboard),
+                  ]),
                   child: const Text("Keys"),
                 ),
               ),
