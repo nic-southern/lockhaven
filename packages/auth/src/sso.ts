@@ -545,7 +545,6 @@ export function ssoGenericOAuthConfig(config = getPlatformSsoConfig()) {
     clientId: config.clientId,
     clientSecret: config.clientSecret,
     discoveryUrl: config.discoveryUrl,
-    issuer: config.issuer,
     authorizationUrl: config.authorizationUrl,
     tokenUrl: config.tokenUrl,
     userInfoUrl: config.userInfoUrl,
@@ -633,6 +632,7 @@ export async function ssoUserInfoFromTokens(tokens: {
     ok: true as const,
     user: {
       id,
+      sub: id,
       email,
       name: name || email,
       emailVerified,

@@ -124,7 +124,7 @@ function publicSettings(
     samlCertificate: row.samlCertificate,
     samlAudience: row.samlAudience,
     samlMetadataXml: row.samlMetadataXml,
-    spAcsUrl: `${authBaseUrl()}/api/auth/sso/saml2/callback/${providerId}`,
+    spAcsUrl: `${authBaseUrl()}/api/auth/sso/saml2/sp/acs/${providerId}`,
     spMetadataUrl: `${authBaseUrl()}/api/auth/sso/saml2/sp/metadata?providerId=${encodeURIComponent(providerId)}`,
   }
 }
@@ -160,7 +160,6 @@ async function syncBetterAuthProvider(
       pkce: true,
       scopes: ["openid", "profile", "email"],
       mapping: {
-        id: "sub",
         email: "email",
         emailVerified: "email_verified",
         name: "name",
@@ -174,7 +173,7 @@ async function syncBetterAuthProvider(
       issuer: row.issuer,
       entryPoint: row.samlEntryPoint,
       cert: row.samlCertificate,
-      callbackUrl: `${authBaseUrl()}/api/auth/sso/saml2/callback/${providerId}`,
+      callbackUrl: `${authBaseUrl()}/api/auth/sso/saml2/sp/acs/${providerId}`,
       audience: row.samlAudience || authBaseUrl(),
       wantAssertionsSigned: true,
       signatureAlgorithm: "sha256",
@@ -185,11 +184,10 @@ async function syncBetterAuthProvider(
         entityID: authBaseUrl(),
         binding: "post",
       },
-      ...(row.samlMetadataXml
-        ? { idpMetadata: { metadata: row.samlMetadataXml } }
-        : {}),
+      idpMetadata: row.samlMetadataXml
+        ? { metadata: row.samlMetadataXml }
+        : { entityID: row.issuer },
       mapping: {
-        id: "nameID",
         email: "email",
         name: "displayName",
         emailVerified: "email_verified",

@@ -9,6 +9,9 @@
   with a reason and an end time. The hub closes it on time by itself, along
   with anything still connected through it. Admin VPN profiles set to require
   sessions reach devices only this way.
+- A connected app such as Claude acts as the person who allowed it, can only
+  find devices and manage timed sessions, and is checked against that person's
+  account on every request. See [Connected apps](connected-apps.md).
 - Browser sessions run under a gateway login that belongs to one Console user
   and can open only the connections that user launched. Stored credentials and
   access are removed when the session ends.

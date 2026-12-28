@@ -16,7 +16,7 @@
     "@nms/remote-access": "workspace:*",
     "@nms/shared": "workspace:*",
     "@nms/vpn": "workspace:*",
-    "drizzle-orm": "^0.44.7",
+    "drizzle-orm": "^0.45.4",
     "bullmq": "^5.61.2",
     "dotenv": "^17.2.3",
     "ioredis": "^5.8.2",

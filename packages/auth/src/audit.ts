@@ -21,6 +21,8 @@ export type AuthAuditEventType =
   | "field_session_revoked"
   | "sso_login"
   | "sso_login_failed"
+  | "app_connected"
+  | "app_disconnected"
 
 export type AuthRequestContext = {
   ipAddress?: string | null

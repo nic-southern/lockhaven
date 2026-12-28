@@ -21,18 +21,21 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.6.11",
-    "@better-auth/passkey": "1.6.11",
-    "@better-auth/sso": "1.6.11",
+    "@better-auth/cimd": "1.7.32",
+    "@better-auth/drizzle-adapter": "1.7.32",
+    "@better-auth/mcp": "1.7.32",
+    "@better-auth/passkey": "1.7.32",
+    "@better-auth/sso": "1.7.32",
     "@nms/db": "workspace:*",
     "@nms/notifications": "workspace:*",
     "@nms/shared": "workspace:*",
-    "better-auth": "^1.6.11",
-    "drizzle-orm": "^0.44.7",
+    "better-auth": "1.7.32",
+    "drizzle-orm": "^0.45.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@simplewebauthn/server": "^13.3.3",
+    "better-call": "1.4.6",
     "@types/node": "^25.5.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"

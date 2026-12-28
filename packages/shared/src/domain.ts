@@ -532,6 +532,8 @@ export const auditEventTypeSchema = z.enum([
   "sso_settings_updated",
   "sso_login",
   "sso_login_failed",
+  "app_connected",
+  "app_disconnected",
   "report_schedule_created",
   "report_schedule_updated",
   "report_schedule_deleted",

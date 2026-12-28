@@ -86,6 +86,8 @@ const severityByEventType: Partial<Record<AuditEventType, AuditSeverity>> = {
   access_request_denied: "notice",
   sso_settings_updated: "notice",
   sso_login_failed: "warning",
+  app_connected: "notice",
+  app_disconnected: "notice",
   report_schedule_created: "notice",
   report_schedule_updated: "notice",
   report_schedule_deleted: "notice",
