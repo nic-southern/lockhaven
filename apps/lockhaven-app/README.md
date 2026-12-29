@@ -49,9 +49,10 @@ installs it in the background. Your desktop asks once whether the app may do
 that. The new version starts the next time you open the app, or when you choose
 **Restart now**, which is offered while no session is open.
 
-The Flatpak has its own settings, so you sign in again after moving from the
-unpacked folder. Run `./install.sh --remove` in that folder first. Otherwise
-both copies answer the Console's links.
+If you move from the unpacked folder, run `./install.sh --remove` there first.
+Otherwise both copies answer the Console's links. You stay signed in, because
+both keep the sign-in in the system keyring. The list of workspaces you used
+before starts empty.
 
 ## On an Android phone
 
