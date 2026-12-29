@@ -17,229 +17,356 @@
     <meta property="og:url" content="https://keyonloan.com/" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/bricolage-grotesque-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
 
     <header class="top">
-      <a class="brand" href="/" aria-label="Keyonloan home">
-        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-          <path
-            d="M9 3h14a3 3 0 0 1 3 3v15.5a3 3 0 0 1-1 2.2l-7 6.2a3 3 0 0 1-4 0l-7-6.2a3 3 0 0 1-1-2.2V6a3 3 0 0 1 3-3z"
-            fill="currentColor"
-          />
-          <circle cx="16" cy="9.5" r="2.6" class="punch" />
-          <path d="M11 16h10M11 20h7" class="rule" />
-        </svg>
-        <span>Keyonloan</span>
-      </a>
-      <nav aria-label="Main">
-        <a href="#how">How it works</a>
-        <a href="#parts">What you run</a>
-        <a href="#trust">Zero trust</a>
-        <a class="nav-source" href="https://github.com/nic-southern/lockhaven"
-          >GitHub</a
-        >
-      </nav>
+      <div class="wrap top-row">
+        <a class="brand" href="/" aria-label="Keyonloan home">
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+            <path
+              class="tag"
+              d="M9 3h14a3 3 0 0 1 3 3v15.5a3 3 0 0 1-1 2.2l-7 6.2a3 3 0 0 1-4 0l-7-6.2a3 3 0 0 1-1-2.2V6a3 3 0 0 1 3-3z"
+            />
+            <circle cx="16" cy="9.5" r="2.6" class="punch" />
+            <path d="M11 16h10M11 20h7" class="rule" />
+          </svg>
+          <span>Keyonloan</span>
+        </a>
+        <nav aria-label="Main">
+          <a href="#how">How it works</a>
+          <a href="#parts">What you run</a>
+          <a href="#trust">Zero trust</a>
+          <a
+            href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
+            >Docs</a
+          >
+        </nav>
+        <a class="source" href="https://github.com/nic-southern/lockhaven">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+            />
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
     </header>
 
     <main id="main">
       <section class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Open source and self-hosted</p>
-          <h1>Zero trust management infrastructure.</h1>
-          <p class="lede">Every connection is a key on loan.</p>
-          <p>
-            Keyonloan is a hub for reaching and managing devices you can't
-            walk up to. Devices join a private WireGuard network and accept
-            nothing from the open internet. When someone needs SSH or a remote
-            desktop, they borrow access to one device for a set time, and the
-            hub takes it back when the time is up.
+        <div class="wrap">
+          <p class="pill">
+            <span>Open source</span>
+            <span>MIT license</span>
+            <span>Self-hosted</span>
           </p>
-          <p class="actions">
-            <a class="button" href="https://github.com/nic-southern/lockhaven"
-              >View the source</a
-            >
-            <a
-              class="button quiet"
-              href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
-              >Read the docs</a
-            >
-          </p>
-        </div>
+          <div class="hero-grid">
+            <h1><mark>Zero trust</mark> management infrastructure.</h1>
+            <div class="hero-copy">
+              <p class="lede">Every connection is a key on loan.</p>
+              <p>
+                Keyonloan is a hub for reaching and managing devices you can't
+                walk up to. Devices join a private WireGuard network and accept
+                nothing from the open internet. When someone needs SSH or a
+                remote desktop, they borrow access to one device for a set time,
+                and the hub takes it back when the time is up.
+              </p>
+              <p class="actions">
+                <a
+                  class="button"
+                  href="https://github.com/nic-southern/lockhaven"
+                  >View the source</a
+                >
+                <a
+                  class="button quiet"
+                  href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
+                  >Read the docs</a
+                >
+              </p>
+            </div>
+          </div>
 
-        <figure class="slip" aria-label="Example of one timed session">
-          <div class="slip-hole" aria-hidden="true"></div>
-          <figcaption>Loan slip</figcaption>
-          <dl>
-            <div>
-              <dt>Device</dt>
-              <dd>warehouse-cabinet-2</dd>
+          <figure class="stage" aria-label="Example of one timed session">
+            <p class="stage-label" aria-hidden="true">
+              <span>Example session</span>
+              <span>SSH, 60 minutes</span>
+            </p>
+            <div class="stage-grid">
+              <div class="slip">
+                <div class="slip-hole" aria-hidden="true"></div>
+                <p class="slip-title">Loan slip</p>
+                <dl>
+                  <div>
+                    <dt>Device</dt>
+                    <dd>warehouse-cabinet-2</dd>
+                  </div>
+                  <div>
+                    <dt>Access</dt>
+                    <dd>SSH, signed in as tech</dd>
+                  </div>
+                  <div>
+                    <dt>Borrower</dt>
+                    <dd>dana@example.com</dd>
+                  </div>
+                  <div>
+                    <dt>Reason</dt>
+                    <dd>Replace the failed disk</dd>
+                  </div>
+                  <div class="times">
+                    <dt>Out</dt>
+                    <dd>14:05</dd>
+                  </div>
+                  <div class="times">
+                    <dt>Due back</dt>
+                    <dd>15:05</dd>
+                  </div>
+                </dl>
+                <p class="stamp" aria-label="Returned at 14:52">
+                  Returned 14:52
+                </p>
+                <p class="slip-foot">
+                  Signed by the hub. Works through the borrower's tunnel only.
+                </p>
+              </div>
+
+              <div class="term" aria-hidden="true">
+                <div class="term-bar">
+                  <span class="dots"><i></i><i></i><i></i></span>
+                  <span class="term-name">tech@warehouse-cabinet-2</span>
+                  <span class="chip">certificate, expires 15:05</span>
+                </div>
+                <pre><span class="prompt">tech@warehouse-cabinet-2:~$</span> lsblk -o NAME,SIZE,STATE
+<span class="dim">NAME    SIZE STATE</span>
+sda   447.1G running
+sdb   447.1G <span class="warn">offline</span>
+<span class="prompt">tech@warehouse-cabinet-2:~$</span> <span class="cursor"></span></pre>
+              </div>
             </div>
-            <div>
-              <dt>Access</dt>
-              <dd>SSH, signed in as tech</dd>
+
+            <div class="timeline" aria-hidden="true">
+              <div class="track"><span class="used"></span></div>
+              <ol>
+                <li><b>14:05</b> Out</li>
+                <li class="at-return"><b>14:52</b> Returned</li>
+                <li><b>15:05</b> Due back</li>
+              </ol>
             </div>
-            <div>
-              <dt>Borrower</dt>
-              <dd>dana@example.com</dd>
-            </div>
-            <div>
-              <dt>Reason</dt>
-              <dd>Replace the failed disk</dd>
-            </div>
-            <div class="times">
-              <dt>Out</dt>
-              <dd>14:05</dd>
-            </div>
-            <div class="times">
-              <dt>Due back</dt>
-              <dd>15:05</dd>
-            </div>
-          </dl>
-          <p class="stamp" aria-label="Returned at 14:52">Returned 14:52</p>
-          <p class="slip-foot">
-            Signed by the hub. Works through the borrower's tunnel only.
-          </p>
-        </figure>
+          </figure>
+        </div>
       </section>
 
       <section id="how" class="band">
-        <h2>How a loan works</h2>
-        <ol class="steps">
-          <li>
-            <h3>You ask</h3>
-            <p>
-              Pick a device, say why you need it and for how long. Site
-              approvals and time limits apply to everyone who asks.
-            </p>
-          </li>
-          <li>
-            <h3>The hub opens one door</h3>
-            <p>
-              It opens SSH, VNC or RDP on that device to your own tunnel. Other
-              devices stay closed to you, and that device stays closed to
-              everyone else.
-            </p>
-          </li>
-          <li>
-            <h3>You sign in without a saved key</h3>
-            <p>
-              For SSH, the hub can sign a certificate that names the device
-              and expires with the session, so no long-lived key has to sit on
-              your laptop or on the device.
-            </p>
-          </li>
-          <li>
-            <h3>The loan ends</h3>
-            <p>
-              When the time is up the port closes and the certificate stops
-              working. End a session early and whatever is connected through
-              it is cut off right away.
-            </p>
-          </li>
-        </ol>
-      </section>
-
-      <section id="parts" class="band">
-        <h2>What you run</h2>
-        <div class="grid">
-          <article>
-            <h3>Hub and Console</h3>
-            <p>
-              The hub keeps the private network, the session rules and the
-              record of who connected to what. The Console is its web
-              interface: devices, sites and assets, alerts and tickets, and
-              the security updates waiting on each device.
-            </p>
-          </article>
-          <article>
-            <h3>Agent</h3>
-            <p>
-              A single program for Linux and Windows. It enrolls the device,
-              reports health and installed software, and accepts three
-              commands: reboot, restart and update. Updates are signed, and
-              an operator decides when they go out.
-            </p>
-          </article>
-          <article>
-            <h3>Desktop app</h3>
-            <p>
-              Opens a timed SSH or remote desktop session from the Console in
-              one click. It runs on Linux today.
-            </p>
-          </article>
-          <article>
-            <h3>Connected apps</h3>
-            <p>
-              An assistant such as Claude can start, extend and end sessions
-              for the person who connected it, under that person's own
-              permissions and limits. It receives addresses and ports. It
-              never receives passwords or private keys.
-            </p>
-          </article>
-          <article>
-            <h3>Log export</h3>
-            <p>
-              Alerts, network events, audit history and connection logs can
-              stream to any platform that accepts OpenTelemetry logs.
-            </p>
-          </article>
+        <div class="wrap">
+          <h2>How a loan works</h2>
+          <ol class="steps">
+            <li>
+              <h3>You ask</h3>
+              <p>
+                Pick a device, say why you need it and for how long. Site
+                approvals and time limits apply to everyone who asks.
+              </p>
+            </li>
+            <li>
+              <h3>The hub opens one door</h3>
+              <p>
+                It opens SSH, VNC or RDP on that device to your own tunnel.
+                Other devices stay closed to you, and that device stays closed
+                to everyone else.
+              </p>
+            </li>
+            <li>
+              <h3>You sign in without a saved key</h3>
+              <p>
+                For SSH, the hub can sign a certificate that names the device
+                and expires with the session, so no long-lived key has to sit on
+                your laptop or on the device.
+              </p>
+            </li>
+            <li>
+              <h3>The loan ends</h3>
+              <p>
+                When the time is up the port closes and the certificate stops
+                working. End a session early and whatever is connected through
+                it is cut off right away.
+              </p>
+            </li>
+          </ol>
         </div>
       </section>
 
-      <section id="trust" class="band">
-        <h2>What zero trust means here</h2>
-        <ul class="claims">
-          <li>
-            Devices are reachable over the private network only. Nothing on
-            them listens to the internet.
-          </li>
-          <li>
-            You can require a session for every connection, administrators
-            included, so nobody keeps access they aren't using.
-          </li>
-          <li>
-            The key that signs SSH certificates sits behind its own service,
-            which checks that a session is open before it signs anything.
-          </li>
-          <li>
-            Each session records a person, a reason, a start and an end.
-          </li>
-          <li>People sign in to the Console with passkeys or single sign-on.</li>
-        </ul>
+      <section id="parts" class="band">
+        <div class="wrap">
+          <h2>What you run</h2>
+          <div class="bento">
+            <article class="wide">
+              <div class="well" aria-hidden="true">
+                <table class="mini">
+                  <tr>
+                    <td><i class="dot on"></i>warehouse-cabinet-2</td>
+                    <td>Online</td>
+                    <td><span class="tagchip live">1 session</span></td>
+                  </tr>
+                  <tr>
+                    <td><i class="dot on"></i>front-desk-kiosk</td>
+                    <td>Online</td>
+                    <td><span class="tagchip">Closed</span></td>
+                  </tr>
+                  <tr>
+                    <td><i class="dot"></i>lab-printer-pi</td>
+                    <td>Offline</td>
+                    <td><span class="tagchip">Closed</span></td>
+                  </tr>
+                </table>
+              </div>
+              <h3>Hub and Console</h3>
+              <p>
+                The hub keeps the private network, the session rules and the
+                record of who connected to what. The Console is its web
+                interface: devices, sites and assets, alerts and tickets, and
+                the security updates waiting on each device.
+              </p>
+            </article>
+            <article>
+              <div class="well" aria-hidden="true">
+                <p class="chips">
+                  <code>reboot</code><code>restart</code><code>update</code>
+                </p>
+              </div>
+              <h3>Agent</h3>
+              <p>
+                A single program for Linux and Windows. It enrolls the device,
+                reports health and installed software, and accepts three
+                commands: reboot, restart and update. Updates are signed, and an
+                operator decides when they go out.
+              </p>
+            </article>
+            <article>
+              <div class="well" aria-hidden="true">
+                <div class="window">
+                  <span class="dots"><i></i><i></i><i></i></span>
+                  <p class="tabs"><b>SSH</b><span>Remote desktop</span></p>
+                </div>
+              </div>
+              <h3>Desktop app</h3>
+              <p>
+                Opens a timed SSH or remote desktop session from the Console in
+                one click. It runs on Linux today.
+              </p>
+            </article>
+            <article>
+              <div class="well" aria-hidden="true">
+                <ul class="gets">
+                  <li class="yes">Address and port</li>
+                  <li class="no">Passwords</li>
+                  <li class="no">Private keys</li>
+                </ul>
+              </div>
+              <h3>Connected apps</h3>
+              <p>
+                An assistant such as Claude can start, extend and end sessions
+                for the person who connected it, under that person's own
+                permissions and limits. It receives addresses and ports. It
+                never receives passwords or private keys.
+              </p>
+            </article>
+            <article>
+              <div class="well" aria-hidden="true">
+                <p class="chips stack">
+                  <code>alerts</code><code>network events</code
+                  ><code>audit history</code><code>connection logs</code>
+                </p>
+              </div>
+              <h3>Log export</h3>
+              <p>
+                Alerts, network events, audit history and connection logs can
+                stream to any platform that accepts OpenTelemetry logs.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="trust" class="dark">
+        <div class="wrap trust-grid">
+          <h2>What zero trust means here</h2>
+          <ul class="claims">
+            <li>
+              Devices are reachable over the private network only. Nothing on
+              them listens to the internet.
+            </li>
+            <li>
+              You can require a session for every connection, administrators
+              included, so nobody keeps access they aren't using.
+            </li>
+            <li>
+              The key that signs SSH certificates sits behind its own service,
+              which checks that a session is open before it signs anything.
+            </li>
+            <li>
+              Each session records a person, a reason, a start and an end.
+            </li>
+            <li>
+              People sign in to the Console with passkeys or single sign-on.
+            </li>
+          </ul>
+        </div>
       </section>
 
       <section class="band run">
-        <h2>Run it yourself</h2>
-        <p>
-          Keyonloan runs on a server you control. The repository has the
-          deployment guide, the enrollment steps for devices and the threat
-          model.
-        </p>
-        <p class="actions">
-          <a
-            class="button"
-            href="https://github.com/nic-southern/lockhaven/blob/main/docs/deployment.md"
-            >Deployment guide</a
-          >
-          <a
-            class="button quiet"
-            href="https://github.com/nic-southern/lockhaven/blob/main/docs/threat-model.md"
-            >Threat model</a
-          >
-        </p>
+        <div class="wrap">
+          <h2>Run it yourself</h2>
+          <p>
+            Keyonloan runs on a server you control. The repository has the
+            deployment guide, the enrollment steps for devices and the threat
+            model.
+          </p>
+          <p class="clone">
+            <span aria-hidden="true">$</span>
+            <code>git clone https://github.com/nic-southern/lockhaven.git</code>
+          </p>
+          <p class="actions">
+            <a
+              class="button"
+              href="https://github.com/nic-southern/lockhaven/blob/main/docs/deployment.md"
+              >Deployment guide</a
+            >
+            <a
+              class="button quiet"
+              href="https://github.com/nic-southern/lockhaven/blob/main/docs/threat-model.md"
+              >Threat model</a
+            >
+          </p>
+        </div>
       </section>
     </main>
 
     <footer>
-      <p>
-        Keyonloan is open source.
-        <a href="https://github.com/nic-southern/lockhaven"
-          >Source and issues are on GitHub.</a
-        >
-      </p>
+      <div class="wrap foot-row">
+        <p>Keyonloan is open source under the MIT license.</p>
+        <p class="foot-links">
+          <a href="https://github.com/nic-southern/lockhaven"
+            >Source and issues</a
+          >
+          <a
+            href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
+            >Docs</a
+          >
+          <a href="https://github.com/nic-southern/lockhaven/blob/main/LICENSE"
+            >License</a
+          >
+        </p>
+      </div>
     </footer>
   </body>
 </html>
