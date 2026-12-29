@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 
 import { auth } from "@/auth"
 import { buildContentSecurityPolicy } from "@/lib/security-headers"
+import { safeNextPath, signInPath } from "@/lib/sign-in-path"
 
 const PUBLIC_PREFIXES = [
   "/sign-in",
@@ -61,11 +62,9 @@ export async function proxy(request: NextRequest) {
     if (isPublic) {
       return renderWithPolicy(request)
     }
-    const signIn = new URL("/sign-in", request.url)
-    if (pathname !== "/") {
-      signIn.searchParams.set("next", pathname)
-    }
-    return NextResponse.redirect(signIn)
+    return NextResponse.redirect(
+      new URL(signInPath(pathname, request.nextUrl.search), request.url)
+    )
   }
 
   const user = session.user as SessionUser
@@ -89,7 +88,8 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname.startsWith("/sign-in")) {
-    return NextResponse.redirect(new URL("/", request.url))
+    const next = safeNextPath(request.nextUrl.searchParams.get("next"))
+    return NextResponse.redirect(new URL(next, request.url))
   }
 
   return renderWithPolicy(request)

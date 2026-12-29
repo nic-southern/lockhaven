@@ -18,17 +18,11 @@ import {
   ssoRedirectUrl,
   SSO_START_ERROR,
 } from "@/lib/sso-sign-in"
+import { safeNextPath } from "@/lib/sign-in-path"
 import { trpc } from "@/lib/trpc"
 import { usePasskeySupport } from "@/lib/use-passkey-support"
 
 type Step = "credentials" | "totp" | "backup" | "reset"
-
-function safeNextPath(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/"
-  }
-  return value
-}
 
 function SignInForm() {
   const searchParams = useSearchParams()
