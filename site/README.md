@@ -30,6 +30,19 @@ analytics script to each page as it serves it. The content security policy in
 Analytics is switched off, remove `script-src` and `connect-src` from the
 policy again.
 
+## Pages
+
+`index.html` is the home page and `aws/index.html` is the page about hosting on
+AWS. The prices on the AWS page are AWS list prices for US East (N. Virginia)
+from December 2026, worked out for the default sizes in
+`infra/terraform-aws/variables.tf`. Check them again when a default changes.
+
+## Screenshots
+
+The pictures in `screens/` were taken on a test hub with made-up devices, sites
+and people. Take new ones the same way, so that no real device name, address or
+customer site ends up on the page.
+
 ## Fonts
 
 The page uses Bricolage Grotesque, Geist and Geist Mono, served from `fonts/`.

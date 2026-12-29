@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hosting Keyonloan on AWS: what you need and what it costs</title>
+    <meta
+      name="description"
+      content="What the Keyonloan Terraform configuration creates on AWS, what you need before the first apply, and an estimated monthly cost at the default sizes."
+    />
+    <meta property="og:title" content="Hosting Keyonloan on AWS" />
+    <meta
+      property="og:description"
+      content="What it creates, what you need and what it costs each month."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://keyonloan.com/aws/" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/bricolage-grotesque-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="brand" href="/" aria-label="Keyonloan home">
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+            <path
+              class="tag"
+              d="M9 3h14a3 3 0 0 1 3 3v15.5a3 3 0 0 1-1 2.2l-7 6.2a3 3 0 0 1-4 0l-7-6.2a3 3 0 0 1-1-2.2V6a3 3 0 0 1 3-3z"
+            />
+            <circle cx="16" cy="9.5" r="2.6" class="punch" />
+            <path d="M11 16h10M11 20h7" class="rule" />
+          </svg>
+          <span>Keyonloan</span>
+        </a>
+        <nav aria-label="Main">
+          <a href="/#how">How it works</a>
+          <a href="/#screens">Screenshots</a>
+          <a href="/#ssh">SSH sign-in</a>
+          <a href="/#trust">Zero trust</a>
+          <a href="/aws/">AWS costs</a>
+          <a
+            href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
+            >Docs</a
+          >
+        </nav>
+        <a class="source" href="https://github.com/nic-southern/lockhaven">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+            />
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-head">
+        <div class="wrap">
+          <p class="crumb"><a href="/">Keyonloan</a> / Hosting on AWS</p>
+          <h1>Hosting Keyonloan on AWS</h1>
+          <p class="lede">
+            The repository has a Terraform configuration that builds a hub on
+            AWS. At the default sizes it costs about $38 a month.
+          </p>
+          <p class="actions">
+            <a class="button" href="#cost">Monthly cost</a>
+            <a class="button quiet" href="#layout">Terraform layout</a>
+            <a
+              class="button quiet"
+              href="https://github.com/nic-southern/lockhaven/blob/main/infra/terraform-aws/README.md"
+              >Full guide</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <section id="need" class="band">
+        <div class="wrap split">
+          <h2>What you need</h2>
+          <ul class="needs">
+            <li>
+              An AWS account, and credentials for it that can create the
+              resources on this page for the first apply.
+            </li>
+            <li>Terraform 1.5.7 or newer and the AWS CLI on your computer.</li>
+            <li>
+              A domain you control. The Console, the remote session gateway and
+              the VPN endpoint each get a name that points at the hub's address.
+            </li>
+            <li>
+              An S3 bucket for the Terraform state. The guide has the commands
+              to make one.
+            </li>
+            <li>
+              A way to send mail for invitations and password resets: a Resend
+              API key or an SMTP server.
+            </li>
+            <li>
+              A GitHub repository with a <code>production</code> environment, if
+              you want updates to deploy from GitHub Actions. You can skip this
+              and update the hub by hand.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="creates" class="band">
+        <div class="wrap">
+          <h2>What Terraform creates</h2>
+          <div
+            class="arch"
+            role="img"
+            aria-label="Devices and people reach the hub over HTTPS and WireGuard. The hub talks to a private database, a storage bucket and the secrets and keys it is allowed to read."
+          >
+            <div class="arch-col">
+              <p class="arch-box">Devices and people</p>
+              <p class="arch-note">
+                HTTPS on 443, WireGuard on UDP 51820 and 8443
+              </p>
+            </div>
+            <div class="arch-col main">
+              <p class="arch-box strong">Hub server</p>
+              <p class="arch-note">
+                One EC2 instance in a public subnet with a fixed address. It
+                runs the Console, the worker, the VPN and the session gateway.
+              </p>
+            </div>
+            <div class="arch-col">
+              <p class="arch-box">PostgreSQL database</p>
+              <p class="arch-box">Storage bucket</p>
+              <p class="arch-box">Secrets and keys</p>
+              <p class="arch-note">
+                Private. Only the hub's own role can use them.
+              </p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th scope="col">Piece</th>
+                  <th scope="col">What it is</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Hub</th>
+                  <td>
+                    One EC2 instance running Ubuntu 24.04 with an Elastic IP.
+                    The Console, worker, VPN, Redis and the session gateway run
+                    on it as containers.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Database</th>
+                  <td>
+                    One RDS PostgreSQL 16 instance in private subnets. It is
+                    encrypted, keeps 14 days of backups and can't be deleted by
+                    accident.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Network</th>
+                  <td>
+                    A VPC with two public subnets and two database subnets.
+                    There is no NAT gateway, which keeps the bill down.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Firewall</th>
+                  <td>
+                    Ports 80 and 443 and UDP 51820 and 8443 are open to the hub.
+                    The database accepts connections from the hub only.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Access to the hub</th>
+                  <td>
+                    AWS Session Manager. Port 22 stays closed unless you set a
+                    key and the addresses that may use it.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Secrets</th>
+                  <td>
+                    A KMS key, encrypted settings in Parameter Store and a
+                    database password that RDS makes and changes by itself.
+                    Nothing secret goes in Terraform variables or state.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Recordings and backups</th>
+                  <td>A private, versioned, encrypted S3 bucket.</td>
+                </tr>
+                <tr>
+                  <th scope="row">Deploys, if you want them</th>
+                  <td>
+                    A role that GitHub Actions can assume without a stored key.
+                    It can run the update command on the hub and nothing else.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">SSH certificates, if you want them</th>
+                  <td>
+                    A second KMS key that signs session certificates. Terraform
+                    refuses to destroy it.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="cost" class="band">
+        <div class="wrap">
+          <h2>Estimated monthly cost</h2>
+          <p class="intro">
+            These are AWS list prices for US East (N. Virginia), taken from
+            AWS's published price lists in December 2026. They assume the
+            default sizes, a 730 hour month and no free tier, and they leave out
+            tax.
+          </p>
+          <div class="table-wrap">
+            <table class="data cost">
+              <thead>
+                <tr>
+                  <th scope="col">Piece</th>
+                  <th scope="col">Default</th>
+                  <th scope="col" class="rate">Rate</th>
+                  <th scope="col" class="num">A month</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Hub server</th>
+                  <td>EC2 <code>t3.small</code></td>
+                  <td class="rate">$0.0208 an hour</td>
+                  <td class="num">$15.18</td>
+                </tr>
+                <tr>
+                  <th scope="row">Hub disk</th>
+                  <td>40 GB gp3</td>
+                  <td class="rate">$0.08 a GB</td>
+                  <td class="num">$3.20</td>
+                </tr>
+                <tr>
+                  <th scope="row">Public address</th>
+                  <td>1 Elastic IP</td>
+                  <td class="rate">$0.005 an hour</td>
+                  <td class="num">$3.65</td>
+                </tr>
+                <tr>
+                  <th scope="row">Database</th>
+                  <td>RDS <code>db.t4g.micro</code>, one zone</td>
+                  <td class="rate">$0.016 an hour</td>
+                  <td class="num">$11.68</td>
+                </tr>
+                <tr>
+                  <th scope="row">Database disk</th>
+                  <td>20 GB gp3</td>
+                  <td class="rate">$0.115 a GB</td>
+                  <td class="num">$2.30</td>
+                </tr>
+                <tr>
+                  <th scope="row">Secrets key</th>
+                  <td>1 KMS key</td>
+                  <td class="rate">$1 a key</td>
+                  <td class="num">$1.00</td>
+                </tr>
+                <tr>
+                  <th scope="row">Database password</th>
+                  <td>1 Secrets Manager secret</td>
+                  <td class="rate">$0.40 a secret</td>
+                  <td class="num">$0.40</td>
+                </tr>
+                <tr>
+                  <th scope="row">Bucket, settings and traffic</th>
+                  <td>Light use</td>
+                  <td class="rate">See below</td>
+                  <td class="num">under $1</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" colspan="2">Total</th>
+                  <td class="rate"></td>
+                  <td class="num">about $38</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <h3 class="sub">What moves the number</h3>
+          <div class="table-wrap">
+            <table class="data cost stack">
+              <thead>
+                <tr>
+                  <th scope="col">Change</th>
+                  <th scope="col">Setting</th>
+                  <th scope="col" class="num">A month</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Sign SSH certificates</th>
+                  <td><code>ssh_certificate_key = true</code></td>
+                  <td class="num">+ $1.00</td>
+                </tr>
+                <tr>
+                  <th scope="row">Larger hub</th>
+                  <td><code>instance_type = "t3.medium"</code></td>
+                  <td class="num">+ $15.18</td>
+                </tr>
+                <tr>
+                  <th scope="row">Larger database</th>
+                  <td><code>db_instance_class = "db.t4g.small"</code></td>
+                  <td class="num">+ $11.68</td>
+                </tr>
+                <tr>
+                  <th scope="row">Standby database in a second zone</th>
+                  <td><code>db_multi_az = true</code></td>
+                  <td class="num">+ $13.98</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <ul class="notes">
+            <li>
+              The first 100 GB of traffic out to the internet each month is free
+              across the whole AWS account. After that it is $0.09 a GB. Remote
+              desktop sessions use the most.
+            </li>
+            <li>
+              The hub and the database are burstable sizes. If either stays busy
+              above its baseline, AWS charges for the extra CPU: $0.05 per
+              vCPU-hour on the hub and $0.075 on the database.
+            </li>
+            <li>
+              Database backups are free up to the size of the database disk.
+              Past that they cost $0.095 a GB.
+            </li>
+            <li>
+              Signing an SSH certificate costs $0.15 per 10,000 signatures on
+              top of the key.
+            </li>
+            <li>
+              The secrets key rotates once a year, and AWS bills $1 a month more
+              after each of the first two rotations.
+            </li>
+            <li>
+              Session recordings stay on the hub's disk for 30 days by default,
+              so a hub with many recorded sessions may need a larger disk.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="layout" class="band">
+        <div class="wrap">
+          <h2>How the Terraform is laid out</h2>
+          <p class="intro">
+            Everything is in <code>infra/terraform-aws</code>, as one flat
+            configuration with a file for each part. It uses no modules.
+          </p>
+          <div class="table-wrap">
+            <table class="data files">
+              <thead>
+                <tr>
+                  <th scope="col">File</th>
+                  <th scope="col">What is in it</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><code>variables.tf</code></th>
+                  <td>
+                    Every setting with its default: region, sizes, backup days,
+                    and the switches for SSH access, deploys and SSH
+                    certificates.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>versions.tf</code></th>
+                  <td>
+                    The Terraform and AWS provider versions, and the tags put on
+                    every resource.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>network.tf</code></th>
+                  <td>
+                    The VPC, its subnets and routes, and the two security
+                    groups.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>hub.tf</code></th>
+                  <td>
+                    The EC2 instance, its Elastic IP and the role that says what
+                    the hub may read and use.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>database.tf</code></th>
+                  <td>The RDS instance, its subnet group and its settings.</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>storage.tf</code></th>
+                  <td>
+                    The S3 bucket with its expiry rules, and the KMS key for
+                    secrets.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>ssh-certificates.tf</code></th>
+                  <td>The signing key for SSH certificates. Off by default.</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>deploy-role.tf</code></th>
+                  <td>
+                    The role for GitHub Actions. It is skipped while
+                    <code>github_repository</code> is empty.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>outputs.tf</code></th>
+                  <td>
+                    What you need afterwards: the hub's address and instance ID,
+                    the database endpoint, and the names of the keys, bucket and
+                    roles.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>terraform.tfvars.example</code></th>
+                  <td>A starting point for your own settings.</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>backend.tf.example</code></th>
+                  <td>
+                    Where to keep the state, once you have a bucket for it.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub">Files around it</h3>
+          <div class="table-wrap">
+            <table class="data files">
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <code>infra/cloud-init/user-data.yaml</code>
+                  </th>
+                  <td>
+                    What the hub does on its first start: installs Docker and
+                    WireGuard, sets the firewall and turns on daily security
+                    updates.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>infra/aws/render-env.sh</code></th>
+                  <td>
+                    Runs on the hub and writes its settings file from Parameter
+                    Store.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>deploy/production.aws.compose.yml</code>
+                  </th>
+                  <td>The containers, set up to use the RDS database.</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>infra/systemd</code></th>
+                  <td>
+                    Timers for encrypted backups and for the check that puts the
+                    tunnel back after a restart.
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>infra/terraform</code></th>
+                  <td>
+                    A smaller configuration for a single DigitalOcean server, if
+                    you would rather not use AWS.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="apply" class="band run">
+        <div class="wrap">
+          <h2>The first apply</h2>
+          <p>
+            Copy the example settings, change what you need and apply. The guide
+            covers the state bucket, storing secrets, deploys and backups.
+          </p>
+          <pre class="code"><code>cd infra/terraform-aws
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform plan -out hub.tfplan
+terraform apply hub.tfplan</code></pre>
+          <p>
+            The hub is a single server. It holds the tunnel's keys and the
+            session recordings, so replacing it means restoring from a backup.
+          </p>
+          <p class="actions">
+            <a
+              class="button"
+              href="https://github.com/nic-southern/lockhaven/blob/main/infra/terraform-aws/README.md"
+              >Terraform guide</a
+            >
+            <a
+              class="button quiet"
+              href="https://github.com/nic-southern/lockhaven/blob/main/infra/terraform-aws"
+              >Browse the files</a
+            >
+            <a
+              class="button quiet"
+              href="https://github.com/nic-southern/lockhaven/blob/main/docs/deployment.md"
+              >Deployment guide</a
+            >
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap foot-row">
+        <p>Keyonloan is open source under the MIT license.</p>
+        <p class="foot-links">
+          <a href="/aws/">Hosting on AWS</a>
+          <a href="https://github.com/nic-southern/lockhaven"
+            >Source and issues</a
+          >
+          <a
+            href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
+            >Docs</a
+          >
+          <a href="https://github.com/nic-southern/lockhaven/blob/main/LICENSE"
+            >License</a
+          >
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

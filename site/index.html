@@ -44,8 +44,10 @@
         </a>
         <nav aria-label="Main">
           <a href="#how">How it works</a>
-          <a href="#parts">What you run</a>
+          <a href="#screens">Screenshots</a>
+          <a href="#ssh">SSH sign-in</a>
           <a href="#trust">Zero trust</a>
+          <a href="/aws/">AWS costs</a>
           <a
             href="https://github.com/nic-southern/lockhaven/blob/main/docs/index.md"
             >Docs</a
@@ -206,6 +208,91 @@ sdb   447.1G <span class="warn">offline</span>
         </div>
       </section>
 
+      <section id="screens" class="band">
+        <div class="wrap">
+          <h2>What it looks like</h2>
+          <p class="intro">
+            These pictures were taken on a test hub. The devices, sites and
+            people in them are made up.
+          </p>
+          <figure class="shot lead">
+            <a href="/screens/app-session.webp">
+              <img
+                src="/screens/app-session.webp"
+                width="2000"
+                height="1250"
+                alt="The Keyonloan app with a terminal on the left and the device's screen on the right. Each has its reason, a countdown and an End session button."
+              />
+            </a>
+            <figcaption>
+              <h3>The app during a session</h3>
+              <p>
+                A terminal and the device's screen side by side, each with its
+                own reason and countdown. The bar above the terminal says this
+                sign-in used a certificate.
+              </p>
+            </figcaption>
+          </figure>
+          <div class="shots">
+            <figure class="shot">
+              <a href="/screens/app-reason.webp">
+                <img
+                  src="/screens/app-reason.webp"
+                  width="1360"
+                  height="1160"
+                  loading="lazy"
+                  alt="A dialog in the app titled Open SSH to Warehouse Cabinet 2. It asks for a reason, a time from 30 minutes to 4 hours and the account to sign in as."
+                />
+              </a>
+              <figcaption>
+                <h3>Asking for a session</h3>
+                <p>
+                  Every connection starts with a reason and a time limit, and
+                  the app closes it when the time is up.
+                </p>
+              </figcaption>
+            </figure>
+            <figure class="shot">
+              <a href="/screens/console-connect.webp">
+                <img
+                  src="/screens/console-connect.webp"
+                  width="1640"
+                  height="540"
+                  loading="lazy"
+                  alt="The Timed sessions card on a device's page in the Console. One SSH session has 47 minutes left, with buttons to get a certificate, add an hour or end it."
+                />
+              </a>
+              <figcaption>
+                <h3>Who can reach a device</h3>
+                <p>
+                  The device's page in the Console lists the sessions that are
+                  open right now, with who opened each one, from which computer
+                  and why. You can add an hour or end one from there.
+                </p>
+              </figcaption>
+            </figure>
+          </div>
+          <figure class="shot lead">
+            <a href="/screens/console-activity.webp">
+              <img
+                src="/screens/console-activity.webp"
+                width="2000"
+                height="1167"
+                loading="lazy"
+                alt="The Console's activity log. Rows show timed sessions starting and ending, with the person, site, device, time and reason."
+              />
+            </a>
+            <figcaption>
+              <h3>The activity log</h3>
+              <p>
+                A session leaves a start and an end in the log, with the person,
+                the device and the reason they gave.
+              </p>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section id="parts" class="band">
         <div class="wrap">
           <h2>What you run</h2>
@@ -298,6 +385,118 @@ sdb   447.1G <span class="warn">offline</span>
         </div>
       </section>
 
+      <section id="ssh" class="band">
+        <div class="wrap">
+          <h2>How SSH sign-in works</h2>
+          <p class="intro">
+            Certificate logins are turned on device by device, on Linux devices
+            with agent 0.4.0 or newer. On a device that has them, opening SSH
+            takes no saved key on your computer.
+          </p>
+          <div class="ssh-grid">
+            <ol class="flow">
+              <li>
+                <h3>The app makes a key pair</h3>
+                <p>
+                  When you open SSH, the app makes a new key pair for that one
+                  session. The private key stays in the app's memory and is
+                  never written to disk.
+                </p>
+              </li>
+              <li>
+                <h3>The hub signs the public key</h3>
+                <p>
+                  The app sends the public key with the session. The hub returns
+                  it as a certificate that names that device and expires when
+                  the session is due to end.
+                </p>
+              </li>
+              <li>
+                <h3>The device checks the certificate</h3>
+                <p>
+                  The device trusts the hub's signing key. It accepts a
+                  certificate only if it names that device and the connection
+                  comes through the hub's tunnel.
+                </p>
+              </li>
+              <li>
+                <h3>The session ends</h3>
+                <p>
+                  The port closes and the app forgets the key. The certificate
+                  runs out at the time the session was due to end, and nothing
+                  was added to the device that has to be removed.
+                </p>
+              </li>
+            </ol>
+            <figure class="shot">
+              <a href="/screens/console-certificates.webp">
+                <img
+                  src="/screens/console-certificates.webp"
+                  width="1300"
+                  height="1041"
+                  loading="lazy"
+                  alt="A device's Agent tab in the Console. The Certificate logins switch is on and the status reads Working."
+                />
+              </a>
+              <figcaption>
+                <p>
+                  The switch is on each device's Agent tab. The agent logs in to
+                  the device with a test certificate before it reports Working,
+                  and puts the old settings back if that login fails.
+                </p>
+              </figcaption>
+            </figure>
+          </div>
+          <div class="facts">
+            <article>
+              <h3>What a device stores</h3>
+              <p>
+                One SSH server setting in
+                <code
+                  >/etc/ssh/sshd_config.d/50-lockhaven-certificates.conf</code
+                >
+                and a folder, <code>/etc/ssh/lockhaven</code>, with the public
+                signing keys and the device's own ID. It holds no private key
+                and no entry for any person.
+              </p>
+            </article>
+            <article>
+              <h3>Where the signing key is kept</h3>
+              <p>
+                In production the signing key is an AWS KMS key that can't be
+                exported. One small service is allowed to use it. That service
+                looks up the session itself and refuses to sign for one that
+                isn't open.
+              </p>
+            </article>
+            <article>
+              <h3>Devices without certificates</h3>
+              <p>
+                A device that isn't set up for certificates keeps the keys it
+                already accepts. The app tries a certificate first, then the
+                keys in your SSH agent, then asks for a password. The bar above
+                the terminal shows which one was used.
+              </p>
+            </article>
+            <article>
+              <h3>If the hub is gone</h3>
+              <p>
+                Devices also trust a recovery key that you make yourself and
+                keep offline. It can sign a certificate when the hub or its
+                signing key is lost.
+              </p>
+            </article>
+          </div>
+          <p class="actions">
+            <a
+              class="button quiet"
+              href="https://github.com/nic-southern/lockhaven/blob/main/docs/ssh-certificates.md"
+              >SSH certificates guide</a
+            >
+          </p>
+        </div>
+      </section>
+
       <section id="trust" class="dark">
         <div class="wrap trust-grid">
           <h2>What zero trust means here</h2>
@@ -342,6 +541,7 @@ sdb   447.1G <span class="warn">offline</span>
               href="https://github.com/nic-southern/lockhaven/blob/main/docs/deployment.md"
               >Deployment guide</a
             >
+            <a class="button quiet" href="/aws/">Hosting on AWS</a>
             <a
               class="button quiet"
               href="https://github.com/nic-southern/lockhaven/blob/main/docs/threat-model.md"
@@ -356,6 +556,7 @@ sdb   447.1G <span class="warn">offline</span>
       <div class="wrap foot-row">
         <p>Keyonloan is open source under the MIT license.</p>
         <p class="foot-links">
+          <a href="/aws/">Hosting on AWS</a>
           <a href="https://github.com/nic-southern/lockhaven"
             >Source and issues</a
           >
