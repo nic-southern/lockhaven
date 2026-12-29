@@ -5,6 +5,7 @@ import "package:flutter/services.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/phone.dart";
+import "package:lockhaven_app/phone_updates.dart";
 import "package:lockhaven_app/screens/home.dart";
 import "package:lockhaven_app/screens/sign_in.dart";
 import "package:lockhaven_app/theme.dart";
@@ -20,20 +21,26 @@ Future<void> main(List<String> arguments) async {
     Settings.open(directory.path),
     computer: Platform.isAndroid ? await Phone.name() : null,
   );
-  if (Platform.isAndroid) await Phone.attach(state);
+  PhoneUpdates? updates;
+  if (Platform.isAndroid) {
+    final cache = await getApplicationCacheDirectory();
+    updates = PhoneUpdates(state, Directory("${cache.path}/updates"));
+    await Phone.attach(state, updates);
+  }
   // Links that arrive while the app is already open.
   const MethodChannel("lockhaven/links").setMethodCallHandler((call) async {
     if (call.arguments case final String link) state.openUri(link);
   });
   if (arguments.firstOrNull case final link?) state.openUri(link);
-  runApp(LockhavenApp(state));
+  runApp(LockhavenApp(state, updates));
   await state.start();
 }
 
 class LockhavenApp extends StatefulWidget {
-  const LockhavenApp(this.state, {super.key});
+  const LockhavenApp(this.state, this.updates, {super.key});
 
   final AppState state;
+  final PhoneUpdates? updates;
 
   @override
   State<LockhavenApp> createState() => _LockhavenAppState();
@@ -46,6 +53,7 @@ class _LockhavenAppState extends State<LockhavenApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
+      onHide: () => widget.updates?.installQuietly(),
       onExitRequested: () async {
         // Nothing should stay open on the hub after the window is gone.
         await widget.state

@@ -12,6 +12,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -104,6 +105,17 @@ class MainActivity : FlutterActivity() {
                     if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
                     result.success(null)
                 }
+                "update.version" -> result.success(Updates(this).version())
+                "update.metered" -> result.success(Updates(this).metered())
+                "update.quiet" -> result.success(Updates(this).quiet())
+                "update.install" ->
+                    result.success(
+                        Updates(this).install(
+                            this,
+                            File(call.argument<String>("path")!!),
+                            call.argument<Boolean>("quiet")!!,
+                        ) { why -> channel?.invokeMethod("update.refused", why) },
+                    )
                 else -> result.notImplemented()
             }
         } catch (error: Exception) {
