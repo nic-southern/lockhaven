@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Lockhaven
+Comment=Open timed SSH and VNC sessions
+Exec=lockhaven %u
+Icon=com.keyonloan.app
+Terminal=false
+Categories=Network;RemoteAccess;
+MimeType=x-scheme-handler/lockhaven;
+StartupWMClass=com.keyonloan.app

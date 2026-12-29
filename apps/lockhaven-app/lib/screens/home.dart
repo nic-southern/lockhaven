@@ -5,6 +5,7 @@ import "package:lockhaven_app/screens/devices.dart";
 import "package:lockhaven_app/screens/open_dialog.dart";
 import "package:lockhaven_app/screens/other_session.dart";
 import "package:lockhaven_app/screens/session.dart";
+import "package:lockhaven_app/screens/update_note.dart";
 import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
 
@@ -239,6 +240,10 @@ class _Sidebar extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: UpdateNote(state),
             ),
             if (state.keyringMissing)
               Padding(

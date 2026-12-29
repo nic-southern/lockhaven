@@ -143,10 +143,13 @@ MyApplication* my_application_new() {
   // like GTK and desktop environments map this running application to its
   // corresponding .desktop file. This ensures better integration by allowing
   // the application to be recognized beyond its binary name.
-  g_set_prgname(APPLICATION_ID);
+  // A Flatpak may only use its own ID.
+  const gchar* flatpak = g_getenv("FLATPAK_ID");
+  const gchar* id = flatpak != nullptr ? flatpak : APPLICATION_ID;
+  g_set_prgname(id);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
-                                     "application-id", APPLICATION_ID, "flags",
+                                     "application-id", id, "flags",
                                      static_cast<GApplicationFlags>(0),
                                      nullptr));
 }

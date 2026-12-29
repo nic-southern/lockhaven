@@ -94,6 +94,10 @@ class AppState extends ChangeNotifier {
   /// Set when the system has no working keyring: the login then lasts until
   /// the app closes, and is never written to a file instead.
   bool keyringMissing = false;
+
+  /// What a Flatpak found out about a newer version: `installed` when the next
+  /// start uses it, `by_hand` when the person has to install it.
+  String update = "";
   Hub? hub;
   BrowserSignIn? signingIn;
   String signInError = "";
@@ -130,7 +134,28 @@ class AppState extends ChangeNotifier {
 
   Login? get login => hub?.login;
 
+  Future<void> _waitForUpdate() async {
+    try {
+      update = await core.ask("update.wait") as String? ?? "";
+    } on CoreException {
+      return;
+    }
+    notifyListeners();
+  }
+
+  /// Closes the app and starts the version that was just installed.
+  Future<void> restart() async {
+    try {
+      await core.ask("update.restart");
+    } on CoreException {
+      return;
+    }
+    await endAll();
+    exit(0);
+  }
+
   Future<void> start() async {
+    if (Platform.isLinux) unawaited(_waitForUpdate());
     try {
       final saved = await core.ask("secret.get", {"name": _loginSecret});
       if (saved is String) {

@@ -1,0 +1,42 @@
+# Packs the app after `flutter build linux --release`. Run it through
+# scripts/package-lockhaven-flatpak.sh, which puts the bundle in place.
+#
+# An installed app can only update itself while finish-args ask for nothing
+# new. After adding one, everyone has to update once by hand.
+id: com.keyonloan.app
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+command: lockhaven
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # The system keyring, for the sign-in and the tunnel's key.
+  - --talk-name=org.freedesktop.secrets
+  # SSH agents: the one the desktop names, then the usual places.
+  - --socket=ssh-auth
+  - --filesystem=xdg-run/ssh-agent.socket:ro
+  - --filesystem=xdg-run/ssh-agent:ro
+  - --filesystem=xdg-run/openssh_agent:ro
+  - --filesystem=xdg-run/gcr:ro
+  - --filesystem=xdg-run/keyring:ro
+  - --filesystem=~/.ssh/agent:ro
+build-options:
+  strip: false
+  no-debuginfo: true
+modules:
+  - name: lockhaven
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lockhaven /app/bin
+      - cp -r bundle/. /app/lockhaven/
+      - ln -s /app/lockhaven/lockhaven /app/bin/lockhaven
+      - install -Dm644 -t /app/share/applications com.keyonloan.app.desktop
+      - install -Dm644 -t /app/share/metainfo com.keyonloan.app.metainfo.xml
+      - install -Dm644 lockhaven.svg /app/share/icons/hicolor/scalable/apps/com.keyonloan.app.svg
+    sources:
+      - type: dir
+        path: .

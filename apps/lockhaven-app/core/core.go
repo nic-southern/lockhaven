@@ -14,6 +14,7 @@ import (
 	"github.com/nic-southern/lockhaven/apps/lockhaven-app/core/screen"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-app/core/shell"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-app/core/tunnel"
+	"github.com/nic-southern/lockhaven/apps/lockhaven-app/core/update"
 )
 
 const (
@@ -169,6 +170,10 @@ func (c *core) do(in request) (any, error) {
 		return nil, c.hosts(in.DeviceID).Forget()
 	case "screen.open":
 		return nil, c.openScreen(in)
+	case "update.wait":
+		return update.Wait()
+	case "update.restart":
+		return nil, update.Restart()
 	}
 	return nil, errors.New("unknown request")
 }

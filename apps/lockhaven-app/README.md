@@ -18,8 +18,9 @@ stays the app for site visits.
 
 The app asks which workspace to connect to. That is the address of your
 Console, such as `console.example.com`. The browser opens, and your usual
-sign-in works there. Workspaces you used before are offered next time. Your account needs permission to create VPN profiles; the app
-shows up in the Console as "Lockhaven app on" and the computer's name.
+sign-in works there. Workspaces you used before are offered next time. Your account needs
+permission to create VPN profiles; the app shows up in the Console as
+"Lockhaven app on" and the computer's name.
 
 Run `./install.sh` from the unpacked folder once to add the app to your menu.
 The Console's **Connect** tab can then open it: choose **Lockhaven app** there.
@@ -40,6 +41,17 @@ For VNC the app uses the password saved for the device in the Console, and asks
 for one when none is saved or it doesn't work. The Console gives it only to the
 person whose VNC session is running, and records that in the audit log. The app
 keeps it in memory and never writes it down.
+
+### As a Flatpak
+
+A Flatpak checks for a new version every half hour while it is open and
+installs it in the background. Your desktop asks once whether the app may do
+that. The new version starts the next time you open the app, or when you choose
+**Restart now**, which is offered while no session is open.
+
+The Flatpak has its own settings, so you sign in again after moving from the
+unpacked folder. Run `./install.sh --remove` in that folder first. Otherwise
+both copies answer the Console's links.
 
 ## On an Android phone
 
@@ -85,8 +97,43 @@ keyPassword=...
 Without that file the build uses your computer's debug key, which is fine for
 trying it out.
 
+For a Flatpak you also need `flatpak-builder` and the Flathub remote:
+
+```bash
+scripts/package-lockhaven-flatpak.sh
+flatpak remote-add --user --no-gpg-verify lockhaven-local dist/flatpak/repo
+flatpak install --user lockhaven-local com.keyonloan.app
+```
+
 Linux and Android are the only packaged platforms for now. The connection core also compiles
 for Windows and macOS, and CI keeps it that way.
+
+## Publish the Flatpak
+
+The `Lockhaven app Flatpak` workflow builds each change on main, signs it and
+puts it on GitHub Pages. It does nothing until these are set in the
+repository's settings:
+
+1. Under Pages, choose GitHub Actions as the source and enter your domain. Use
+   a domain of your own, because installed apps keep looking at the address
+   they were installed from.
+2. Under Environments, `github-pages`, add the secret `FLATPAK_SIGNING_KEY`
+   and allow only main to deploy.
+3. Under Actions variables, set `FLATPAK_URL` to the address, such as
+   `https://flatpak.example.com`.
+
+Make the key like this and keep a copy of the file somewhere safe. Installed
+apps only accept updates signed with it. If you lose it, everyone has to
+install the app again.
+
+```bash
+gpg --batch --passphrase '' --quick-gen-key "Lockhaven app updates" ed25519 sign never
+gpg --armor --export-secret-keys "Lockhaven app updates" > flatpak-signing-key.asc
+```
+
+An app can't update itself to a version that asks for more permissions. Changes
+to `finish-args` in `linux/flatpak/com.keyonloan.app.yml` make everybody run
+`flatpak update` once.
 
 ## How it fits together
 
