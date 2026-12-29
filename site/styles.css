@@ -960,6 +960,21 @@ h3 {
   height: auto;
 }
 
+/* Each picture comes in a light and a dark version. */
+.shot .for-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .shot .for-light {
+    display: none;
+  }
+
+  .shot .for-dark {
+    display: block;
+  }
+}
+
 .shot figcaption {
   display: grid;
   gap: 0.3rem;

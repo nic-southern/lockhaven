@@ -40,7 +40,8 @@ from December 2026, worked out for the default sizes in
 ## Screenshots
 
 The pictures in `screens/` were taken on a test hub with made-up devices, sites
-and people. Take new ones the same way, so that no real device name, address or
+and people. Each one has a light and a dark version, and the page shows the one
+that matches the visitor's setting. Take new ones the same way, so that no real device name, address or
 customer site ends up on the page.
 
 ## Fonts
