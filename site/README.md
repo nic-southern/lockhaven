@@ -1,7 +1,7 @@
 # Project page
 
 The static page for keyonloan.com. It is plain HTML and CSS with no build step
-and no scripts.
+and no scripts of its own.
 
 ## Preview
 
@@ -23,6 +23,12 @@ build command empty and set the path to `site`. The default deploy command,
 
 `_headers` sets the security headers and `404.html` is shown for addresses
 that do not exist.
+
+Cloudflare Web Analytics is switched on for the site, so Cloudflare adds its
+analytics script to each page as it serves it. The content security policy in
+`_headers` allows that one script and the report it sends back. If Web
+Analytics is switched off, remove `script-src` and `connect-src` from the
+policy again.
 
 ## Fonts
 
