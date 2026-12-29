@@ -69,6 +69,12 @@ ends your sessions.
   logins or a password.
 - The sign-in is encrypted with a key from the phone's own key store.
 
+Install it from the [releases page](https://github.com/nic-southern/lockhaven/releases):
+open the `.apk` on the phone. The app looks for a newer version every six hours
+and downloads it on Wi-Fi. It asks once to be allowed to install apps. From
+then on, Android 12 and newer install updates without asking, when you leave
+the app and no session is open. Older versions ask each time.
+
 ## Build
 
 You need Flutter, Go, and on Linux the GTK 3 development packages.
@@ -109,6 +115,26 @@ flatpak install --user lockhaven-local com.keyonloan.app
 
 Linux and Android are the only packaged platforms for now. The connection core also compiles
 for Windows and macOS, and CI keeps it that way.
+
+## Publish the Android app
+
+The `Keyonloan app for Android` workflow builds each change on main, signs it
+and adds it to the releases page. It does nothing until these are set in the
+repository's settings:
+
+1. Under Environments, make `android-release`, allow only main to deploy, and
+   add the secret `ANDROID_SIGNING_KEY`.
+2. Under Actions variables, set `ANDROID_RELEASES` to `on`.
+
+Make the key like this and keep a copy of the file somewhere safe. Phones only
+accept updates signed with it. If you lose it, everyone has to uninstall the
+app and install it again.
+
+```bash
+openssl req -x509 -newkey rsa:4096 -nodes -days 10950 -subj "/CN=Keyonloan app" -keyout android-signing-key.pem -out android-signing-key.pem
+```
+
+An APK you build yourself doesn't look for updates.
 
 ## Publish the Flatpak
 

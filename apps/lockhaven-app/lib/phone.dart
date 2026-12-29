@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/services.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/core.dart";
+import "package:lockhaven_app/phone_updates.dart";
 import "package:lockhaven_app/session.dart";
 
 /// What only Android offers: its keystore, links, and staying connected while
@@ -24,7 +25,7 @@ abstract final class Phone {
     }
   }
 
-  static Future<void> attach(AppState state) async {
+  static Future<void> attach(AppState state, PhoneUpdates updates) async {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case "link":
@@ -32,11 +33,14 @@ abstract final class Phone {
         case "close":
           // Swiped away. Nothing should stay open on the hub.
           await state.endAll();
+        case "update.refused":
+          updates.refused(call.arguments as String);
       }
     });
     state.addListener(() => _follow(state));
     final link = await _channel.invokeMethod<String>("firstLink");
     if (link != null) state.openUri(link);
+    updates.start();
   }
 
   static void _follow(AppState state) {

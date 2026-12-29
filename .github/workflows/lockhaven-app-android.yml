@@ -1,0 +1,112 @@
+name: Keyonloan app for Android
+
+# Every change of the app on main becomes a release, which installed apps
+# update themselves to. To turn it on, see "Publish the Android app" in
+# apps/lockhaven-app/README.md.
+#
+# The run number is Android's version code, which has to keep growing. Renaming
+# this file would start it at 1 again.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - apps/lockhaven-app/**
+      - scripts/sign-lockhaven-apk.sh
+      - .github/workflows/lockhaven-app-android.yml
+  pull_request:
+    paths:
+      - scripts/sign-lockhaven-apk.sh
+      - .github/workflows/lockhaven-app-android.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockhaven-app-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APK: keyonloan-app-android-arm64.apk
+
+jobs:
+  build:
+    name: app/android-release
+    if: github.event_name == 'pull_request' || vars.ANDROID_RELEASES == 'on'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/lockhaven-app/core/go.mod
+          cache-dependency-path: apps/lockhaven-app/core/go.sum
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build
+        working-directory: apps/lockhaven-app
+        env:
+          NUMBER: ${{ github.run_number }}
+          FEED: ${{ github.api_url }}/repos/${{ github.repository }}/releases
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          flutter pub get --enforce-lockfile
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name="0.1.$NUMBER" --build-number="$NUMBER" \
+            --dart-define=UPDATE_FEED="$FEED"
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/unsigned.apk"
+
+      # A throwaway key: the real one is only in the publish job.
+      - name: Try the signing script
+        run: |
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:4096 -nodes -days 1 -subj "/CN=Test only" \
+            -keyout test.pem -out test.pem
+          bash "$GITHUB_WORKSPACE/scripts/sign-lockhaven-apk.sh" test.pem unsigned.apk test.apk
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-apk
+          path: ${{ runner.temp }}/unsigned.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.ANDROID_RELEASES == 'on'
+    runs-on: ubuntu-latest
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-apk
+
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" >"$RUNNER_TEMP/key.pem"
+          unset SIGNING_KEY
+          bash scripts/sign-lockhaven-apk.sh "$RUNNER_TEMP/key.pem" unsigned.apk "$APK"
+          rm "$RUNNER_TEMP/key.pem"
+          sha256sum "$APK" >"$APK.sha256"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.run_number }}
+        run: |
+          gh release create "app-v0.1.$NUMBER" "$APK" "$APK.sha256" \
+            --target "$GITHUB_SHA" --title "Keyonloan app 0.1.$NUMBER" \
+            --notes "The Android app, for phones with Android 8 or newer. Open $APK on the phone to install it. An installed copy updates itself."

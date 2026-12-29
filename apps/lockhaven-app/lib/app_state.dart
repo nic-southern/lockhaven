@@ -97,9 +97,23 @@ class AppState extends ChangeNotifier {
   /// the app closes, and is never written to a file instead.
   bool keyringMissing = false;
 
-  /// What a Flatpak found out about a newer version: `installed` when the next
-  /// start uses it, `by_hand` when the person has to install it.
+  /// What is known about a newer version, or empty. A Flatpak says `installed`
+  /// when the next start uses it and `by_hand` when the person has to install
+  /// it. A phone says `available` before the download and `ready` after it,
+  /// then `installing`, `allow` or `failed`.
   String update = "";
+
+  /// Installs the update on a phone.
+  Future<void> Function()? installUpdate;
+
+  void setUpdate(String value) {
+    if (value == update) return;
+    update = value;
+    notifyListeners();
+  }
+
+  /// Whether closing the app now would interrupt something.
+  bool get busy => signingIn != null || links.any((link) => link.live);
   Hub? hub;
   BrowserSignIn? signingIn;
   String signInError = "";
