@@ -63,7 +63,8 @@ void main() {
     late PhoneUpdates updates;
     late List<MethodCall> installs;
     late bool metered, allowed;
-    late int downloads;
+    late int downloads, asked;
+    late bool online;
     late String body;
 
     setUp(() {
@@ -72,14 +73,17 @@ void main() {
       installs = [];
       metered = false;
       allowed = true;
-      downloads = 0;
+      downloads = asked = 0;
+      online = true;
       body = "12345";
       updates = PhoneUpdates(
         state,
         Directory("${folder.path}/updates"),
         feed: "https://example.com/releases",
         client: MockClient((request) async {
+          if (!online) throw http.ClientException("no network");
           if (request.url.path == "/releases") {
+            asked++;
             return http.Response(jsonEncode([release("app-v0.1.8")]), 200);
           }
           downloads++;
@@ -127,6 +131,19 @@ void main() {
       expect(state.update, "allow");
     });
 
+    test("tries again without a network and downloads later on Wi-Fi",
+        () async {
+      online = false;
+      await updates.check();
+      expect((state.update, asked), ("", 0));
+      online = metered = true;
+      await updates.check();
+      expect((state.update, asked, downloads), ("available", 1, 0));
+      metered = false;
+      await updates.check();
+      expect((state.update, asked, downloads), ("ready", 1, 1));
+    });
+
     test("leaves mobile data to the person", () async {
       metered = true;
       await updates.check();
@@ -147,6 +164,8 @@ void main() {
       await updates.check();
       updates.refused("signatures do not match");
       expect(state.update, "failed");
+      await updates.installQuietly();
+      expect(installs, isEmpty);
       updates.refused("");
       expect(state.update, "ready");
     });

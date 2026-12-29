@@ -54,6 +54,9 @@ class PhoneUpdates {
   /// this way, because only the published ones share a signing key.
   final String feed;
   static const _every = Duration(hours: 6);
+
+  /// How soon to try again without a network, or on mobile data.
+  static const _soon = Duration(minutes: 10);
   static const _channel = MethodChannel("lockhaven/phone");
 
   final AppState _state;
@@ -61,33 +64,32 @@ class PhoneUpdates {
   final http.Client _client;
   Release? _release;
   File? _ready;
+  DateTime? _asked;
+
+  /// Set once Android turned this version down, so only the button retries.
+  bool _refused = false;
   bool _busy = false;
 
   void start() {
     if (feed.isEmpty) return;
     _state.installUpdate = install;
     unawaited(check());
-    Timer.periodic(_every, (_) => unawaited(check()));
+    Timer.periodic(_soon, (_) => unawaited(check()));
   }
 
   Future<void> check() async {
     if (_busy) return;
     _busy = true;
     try {
-      final answer = await _client.get(
-        Uri.parse("$feed?per_page=50"),
-        headers: {"accept": "application/vnd.github+json"},
-      ).timeout(const Duration(seconds: 30));
-      if (answer.statusCode != 200) return;
-      final found = newestRelease(jsonDecode(answer.body));
-      final version = await _channel.invokeMethod<int>("update.version") ?? 0;
-      if (found == null || found.code <= version) {
-        return await _clear();
+      final asked = _asked;
+      if (asked == null || DateTime.now().difference(asked) >= _every) {
+        await _ask();
       }
-      _release = found;
+      final found = _release;
+      if (found == null || _ready != null) return;
       if (await _channel.invokeMethod<bool>("update.metered") ?? true) {
         // The person decides about mobile data.
-        if (_ready == null) _state.setUpdate("available");
+        _state.setUpdate("available");
         return;
       }
       await _download(found);
@@ -99,9 +101,26 @@ class PhoneUpdates {
     }
   }
 
-  Future<void> _clear() async {
-    _state.setUpdate("");
-    if (_folder.existsSync()) await _folder.delete(recursive: true);
+  Future<void> _ask() async {
+    final answer = await _client.get(
+      Uri.parse("$feed?per_page=50"),
+      headers: {"accept": "application/vnd.github+json"},
+    ).timeout(const Duration(seconds: 30));
+    if (answer.statusCode != 200) {
+      throw HttpException("GitHub answered ${answer.statusCode}");
+    }
+    final found = newestRelease(jsonDecode(answer.body));
+    final version = await _channel.invokeMethod<int>("update.version") ?? 0;
+    _asked = DateTime.now();
+    if (found == null || found.code <= version) {
+      _release = _ready = null;
+      _state.setUpdate("");
+      if (_folder.existsSync()) await _folder.delete(recursive: true);
+    } else if (found.code != _release?.code) {
+      _release = found;
+      _ready = null;
+      _refused = false;
+    }
   }
 
   Future<File> _download(Release release) async {
@@ -145,7 +164,7 @@ class PhoneUpdates {
   /// allows that without asking and nothing is open.
   Future<void> installQuietly() async {
     final file = _ready;
-    if (_busy || file == null || _state.busy) return;
+    if (_busy || _refused || file == null || _state.busy) return;
     try {
       if (await _channel.invokeMethod<bool>("update.quiet") ?? false) {
         await _install(file, quiet: true);
@@ -163,6 +182,8 @@ class PhoneUpdates {
       false;
 
   /// Android's answer when it didn't install. Empty when the person said no.
-  void refused(String why) =>
-      _state.setUpdate(why.isEmpty ? "ready" : "failed");
+  void refused(String why) {
+    _refused = true;
+    _state.setUpdate(why.isEmpty ? "ready" : "failed");
+  }
 }
