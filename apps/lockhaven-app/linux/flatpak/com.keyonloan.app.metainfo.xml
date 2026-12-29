@@ -3,14 +3,14 @@
   <id>com.keyonloan.app</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>Lockhaven</name>
+  <name>Keyonloan</name>
   <summary>Open timed SSH and VNC sessions</summary>
   <developer id="com.keyonloan">
-    <name>Lockhaven contributors</name>
+    <name>Keyonloan contributors</name>
   </developer>
   <description>
     <p>
-      Opens SSH and VNC to the devices in your Lockhaven Console. Every
+      Opens SSH and VNC to the devices in your Keyonloan Console. Every
       connection is a session with a time limit, and the app hangs up when the
       time is over. It has its own tunnel, so you don't need a VPN client.
     </p>

@@ -66,7 +66,7 @@ class _LockhavenAppState extends State<LockhavenApp> {
   Widget build(BuildContext context) {
     final state = widget.state;
     return MaterialApp(
-      title: "Lockhaven",
+      title: "Keyonloan",
       debugShowCheckedModeBanner: false,
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),

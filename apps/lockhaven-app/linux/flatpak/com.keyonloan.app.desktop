@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Lockhaven
+Name=Keyonloan
 Comment=Open timed SSH and VNC sessions
 Exec=lockhaven %u
 Icon=com.keyonloan.app

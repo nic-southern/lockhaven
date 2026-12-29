@@ -79,7 +79,9 @@ class AppState extends ChangeNotifier {
     this.settings, {
     String? computer,
     Hub Function(Login login)? connect,
-  })  : tunnelLabel = "Lockhaven app on ${computer ?? Platform.localHostname}",
+  })  : tunnelLabel = "Keyonloan app on ${computer ?? Platform.localHostname}",
+        formerTunnelLabel =
+            "Lockhaven app on ${computer ?? Platform.localHostname}",
         _connect = connect ?? Hub.new {
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
@@ -118,6 +120,10 @@ class AppState extends ChangeNotifier {
 
   /// This computer's VPN profile in the Console.
   final String tunnelLabel;
+
+  /// The name such a profile got before the app was renamed. A profile with
+  /// this name is still this computer's.
+  final String formerTunnelLabel;
 
   /// Newest last.
   final links = <Link>[];
@@ -305,7 +311,8 @@ class AppState extends ChangeNotifier {
 
   /// Whether this app may connect inside a session started somewhere else.
   bool covers(HubSession session) =>
-      session.tunnels.contains(tunnelLabel) &&
+      (session.tunnels.contains(tunnelLabel) ||
+          session.tunnels.contains(formerTunnelLabel)) &&
       Service.values.asNameMap().containsKey(session.service);
 
   /// Connects to a device of a session that was started somewhere else.
@@ -612,7 +619,10 @@ class AppState extends ChangeNotifier {
     Device device,
   ) async {
     final label = tunnelLabel;
-    final known = await hub.tunnels(label);
+    final known = [
+      ...await hub.tunnels(label),
+      ...await hub.tunnels(formerTunnelLabel),
+    ];
     var tunnel = await _savedTunnel(hub, known.map((t) => t.id).toSet());
     if (tunnel == null) {
       // Reuse this computer's own entry, so they don't pile up on the hub.

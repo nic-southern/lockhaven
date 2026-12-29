@@ -1,4 +1,4 @@
-# Lockhaven app
+# Keyonloan app
 
 A client app for opening SSH and VNC to devices. It is a prototype: it doesn't
 cover assets and label printing yet, so [Field](../lockhaven-field/README.md)
@@ -20,10 +20,11 @@ The app asks which workspace to connect to. That is the address of your
 Console, such as `console.example.com`. The browser opens, and your usual
 sign-in works there. Workspaces you used before are offered next time. Your account needs
 permission to create VPN profiles; the app shows up in the Console as
-"Lockhaven app on" and the computer's name.
+"Keyonloan app on" and the computer's name. A profile made before the rename
+keeps its "Lockhaven app on" name and still works.
 
 Run `./install.sh` from the unpacked folder once to add the app to your menu.
-The Console's **Connect** tab can then open it: choose **Lockhaven app** there.
+The Console's **Connect** tab can then open it: choose **Keyonloan app** there.
 Such a link only names a device. The app still asks before it connects, because
 any website could open one.
 

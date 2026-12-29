@@ -1,13 +1,15 @@
-# Lockhaven
+# Keyonloan
 
-**Protected access for remote infrastructure.**
+**Zero trust management infrastructure.**
 
-Lockhaven enrolls endpoints into a private management network, keeps inventory
+Keyonloan enrolls endpoints into a private management network, keeps inventory
 and health in one place, and opens remote sessions without exposing devices to
 the public internet.
 
 This repository is the open Hub, Console, agent, Field app, worker, and deploy
-tooling for Lockhaven.
+tooling for Keyonloan. The project was called Lockhaven until December 2026, so
+the repository, container images, agent and host paths still carry that name.
+The project page is [keyonloan.com](https://keyonloan.com).
 
 ![Morning ops dashboard](docs/images/readme/morning-ops.webp)
 
@@ -25,7 +27,7 @@ tooling for Lockhaven.
 | **Field**   | Desktop technician app (Linux, Windows, macOS) for on-site inventory and scan flows          |
 
 Customer-facing naming can be white-labeled with `PRODUCT_NAME` (defaults to
-`Lockhaven`). Screenshots below are from a live deployment with a custom product
+`Keyonloan`). Screenshots below are from a live deployment with a custom product
 name; inventory rows are blurred.
 
 ## What you get
@@ -178,7 +180,7 @@ Copy `.env.example` to `.env`, then generate placeholders:
 - `openssl rand -hex 32` for `REMOTE_CREDENTIALS_KEY` and `BETTER_AUTH_SECRET`
 
 Set `PRODUCT_NAME` to white-label Console and auth naming. It defaults to
-`Lockhaven` and does not rename container images, database names, or host paths.
+`Keyonloan` and does not rename container images, database names, or host paths.
 
 ## Hosted deploy
 
@@ -246,5 +248,5 @@ MIT. See [LICENSE](LICENSE). The vendored label printer tool in
 
 ## Repository
 
-Public source for Lockhaven Hub, Console, agent, Field, and deploy tooling.
+Public source for Keyonloan Hub, Console, agent, Field, and deploy tooling.
 See the GitHub remote configured for this checkout.

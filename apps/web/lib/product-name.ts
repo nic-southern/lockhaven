@@ -1,4 +1,4 @@
-export const DEFAULT_PRODUCT_NAME = "Lockhaven"
+export const DEFAULT_PRODUCT_NAME = "Keyonloan"
 
 type ProductNameEnv = {
   PRODUCT_NAME?: string

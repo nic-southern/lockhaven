@@ -59,7 +59,9 @@ The current public repository is
 
 ## Naming And Branding
 
-- Default product name is `Lockhaven`.
+- The product is called Keyonloan (Lockhaven until December 2026). The default
+  product name is `Keyonloan`; the repository, images, agent, paths and package
+  names keep `lockhaven`.
 - `PRODUCT_NAME` controls customer-facing UI/auth naming for white-label
   deployments.
 - Container image names are `lockhaven-web` and `lockhaven-worker`.
