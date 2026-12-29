@@ -166,7 +166,7 @@ function getPasskeyOrigins() {
 }
 
 const productName =
-  process.env.PRODUCT_NAME ?? process.env.APP_NAME ?? "Lockhaven"
+  process.env.PRODUCT_NAME ?? process.env.APP_NAME ?? "Keyonloan"
 
 const appResource = connectedAppResource(getAuthBaseUrl())
 

@@ -200,6 +200,28 @@ void main() {
   });
 
   test("this computer's tunnel is used again", () async {
+    final label = "Keyonloan app on ${Platform.localHostname}";
+    profiles = [
+      {
+        "id": "p1",
+        "organizationId": "o1",
+        "label": label,
+        "isOwnProfile": true,
+        "revokedAt": null,
+      },
+    ];
+    core.secrets["tunnel"] = jsonEncode({
+      "hub": "https://console.example",
+      "id": "p1",
+      "config": "saved config",
+    });
+    await open(await signedIn(), Service.ssh);
+    expect(names(), isNot(contains("adminVpn.create")));
+    expect(names(), isNot(contains("adminVpn.reissue")));
+    expect(core.requests["tunnel.up"], {"config": "saved config"});
+  });
+
+  test("a tunnel made before the app was renamed is used again", () async {
     final label = "Lockhaven app on ${Platform.localHostname}";
     profiles = [
       {
@@ -405,7 +427,7 @@ void main() {
             .toIso8601String(),
         "tunnels": [
           "Laptop",
-          if (here) "Lockhaven app on ${Platform.localHostname}",
+          if (here) "Keyonloan app on ${Platform.localHostname}",
         ],
         "devices": [
           {

@@ -1,6 +1,6 @@
 export function getProductName(env: NodeJS.ProcessEnv = process.env) {
-  const name = (env.PRODUCT_NAME ?? env.APP_NAME ?? "Lockhaven").trim()
-  return name.length > 0 ? name : "Lockhaven"
+  const name = (env.PRODUCT_NAME ?? env.APP_NAME ?? "Keyonloan").trim()
+  return name.length > 0 ? name : "Keyonloan"
 }
 
 export function getAppBaseUrl(env: NodeJS.ProcessEnv = process.env) {

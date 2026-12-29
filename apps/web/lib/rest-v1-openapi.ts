@@ -1,7 +1,7 @@
 export const restV1OpenApi = {
   openapi: "3.1.0",
   info: {
-    title: "Lockhaven Hub",
+    title: "Keyonloan Hub",
     version: "1.0.0",
     description:
       "Programmatic access to inventory, enrollment, alerts, sessions, and activity.",

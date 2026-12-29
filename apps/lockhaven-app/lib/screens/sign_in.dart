@@ -52,7 +52,7 @@ class _SignInScreenState extends State<SignInScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  "Lockhaven",
+                  "Keyonloan",
                   style: text.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),

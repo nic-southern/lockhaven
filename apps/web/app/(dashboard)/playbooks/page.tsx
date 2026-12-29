@@ -235,7 +235,7 @@ export default function PlaybooksPage() {
 
           <SectionCard
             title="Playbooks"
-            description="When a matching alert opens, Lockhaven queues one allowed action on the device."
+            description="When a matching alert opens, the hub queues one allowed action on the device."
           >
             {(playbooksQuery.data?.length ?? 0) === 0 ? (
               <EmptyState

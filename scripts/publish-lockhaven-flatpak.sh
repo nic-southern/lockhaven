@@ -18,13 +18,13 @@ mkdir -p "$SITE"
 cp -r "$REPO" "$SITE/repo"
 flatpak build-sign --gpg-sign="$KEY" "$SITE/repo"
 flatpak build-update-repo --gpg-sign="$KEY" --generate-static-deltas \
-  --title="Lockhaven" --default-branch=stable "$SITE/repo"
+  --title="Keyonloan" --default-branch=stable "$SITE/repo"
 
 cat >"$SITE/lockhaven.flatpakref" <<EOF
 [Flatpak Ref]
 Name=$app
 Branch=stable
-Title=Lockhaven
+Title=Keyonloan
 IsRuntime=false
 Url=$URL/repo/
 SuggestRemoteName=lockhaven
@@ -37,12 +37,12 @@ cat >"$SITE/index.html" <<EOF
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width" />
-  <title>Install the Lockhaven app</title>
+  <title>Install the Keyonloan app</title>
   <style>
     body { font: 1rem/1.6 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
     pre { overflow-x: auto; }
   </style>
-  <h1>Install the Lockhaven app</h1>
+  <h1>Install the Keyonloan app</h1>
   <p>On Linux with Flatpak, run:</p>
   <pre><code>flatpak install --user $URL/lockhaven.flatpakref</code></pre>
   <p>

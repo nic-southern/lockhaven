@@ -206,7 +206,7 @@ export function ConnectTab({
       { hub: window.location.origin, deviceId: device.id, serviceType },
       () =>
         toast.message(
-          "Nothing opened? The Lockhaven app may not be installed.",
+          "Nothing opened? The Keyonloan app may not be installed.",
           {
             duration: 15_000,
             action: {
@@ -486,7 +486,7 @@ export function ConnectTab({
                               },
                               {
                                 value: LOCKHAVEN_APP_METHOD,
-                                label: "Lockhaven app",
+                                label: "Keyonloan app",
                               },
                               {
                                 value: "native",

@@ -33,7 +33,7 @@ mkdir -p "$menu"
 cat >"$entry" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Lockhaven
+Name=Keyonloan
 Comment=Open timed SSH and VNC sessions
 Exec="$here/lockhaven" %u
 Icon=$here/lockhaven.svg
@@ -46,4 +46,4 @@ refresh
 if command -v xdg-mime >/dev/null; then
   xdg-mime default dev.lockhaven.app.desktop x-scheme-handler/lockhaven
 fi
-echo "Lockhaven is in your menu, and the Console can open it."
+echo "Keyonloan is in your menu, and the Console can open it."

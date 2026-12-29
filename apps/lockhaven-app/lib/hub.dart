@@ -422,11 +422,11 @@ class BrowserSignIn {
   }
 
   static const _closeTab =
-      "<p>Go back to Lockhaven. You can close this tab.</p>";
+      "<p>Go back to Keyonloan. You can close this tab.</p>";
   static const _backToApp = "<meta name=viewport content='width=device-width'>"
       "<p><a href='lockhaven://signed-in' style='display:inline-block;"
       "padding:.9rem 1.4rem;border-radius:8px;background:#006a63;color:#fff;"
-      "text-decoration:none'>Back to Lockhaven</a></p>";
+      "text-decoration:none'>Back to Keyonloan</a></p>";
 
   void cancel() {
     if (!_code.isCompleted) {

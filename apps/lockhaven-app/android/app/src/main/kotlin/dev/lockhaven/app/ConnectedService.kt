@@ -35,7 +35,7 @@ class ConnectedService : Service() {
         val notification =
             Notification.Builder(this, name)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Lockhaven")
+                .setContentTitle("Keyonloan")
                 .setContentText(intent?.getStringExtra("text"))
                 .setContentIntent(open)
                 .setOngoing(true)

@@ -148,7 +148,7 @@ class _Header extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              "Lockhaven",
+              "Keyonloan",
               style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
@@ -187,7 +187,7 @@ class _Sidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                "Lockhaven",
+                "Keyonloan",
                 style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
