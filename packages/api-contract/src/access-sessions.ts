@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server"
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm"
 
 import { authorize, hasPlatformWideAccess } from "@nms/auth"
+import { resolveAdminPrincipalById } from "@nms/auth/server"
 import {
   accessRequests,
   accessSessions,
@@ -748,12 +749,16 @@ export async function endAccessSession(
   return { ended: await endRows(ctx, allowed, "ended", now) }
 }
 
-/** Ends live sessions on a device or from a tunnel. */
+/** Ends live sessions on a device, from a tunnel, or of a person. */
 export async function endAccessSessionsFor(
   ctx: ApiContext,
-  target: { deviceId: string; userId?: string } | { adminProfileId: string },
+  target:
+    | { deviceId: string; userId?: string }
+    | { adminProfileId: string }
+    | { userId: string },
   reason: string,
-  now = new Date()
+  now = new Date(),
+  keep?: (row: LiveSessionRow) => boolean
 ) {
   const rows = await ctx.db
     .select({
@@ -768,12 +773,50 @@ export async function endAccessSessionsFor(
       and(
         "deviceId" in target
           ? eq(accessSessions.deviceId, target.deviceId)
-          : eq(accessSessions.adminProfileId, target.adminProfileId),
-        "deviceId" in target && target.userId
+          : undefined,
+        "adminProfileId" in target
+          ? eq(accessSessions.adminProfileId, target.adminProfileId)
+          : undefined,
+        "userId" in target && target.userId
           ? eq(accessSessions.userId, target.userId)
           : undefined,
         eq(accessSessions.status, "active")
       )
     )
-  return endRows(ctx, rows, reason, now)
+  return endRows(
+    ctx,
+    keep ? rows.filter((row) => !keep(row)) : rows,
+    reason,
+    now
+  )
+}
+
+/**
+ * Ends the sessions a person could no longer start, after their roles change
+ * or their account is suspended, and has the hub recheck their tunnels.
+ */
+export async function endLostAccess(
+  ctx: ApiContext,
+  userId: string,
+  reason: string
+) {
+  const person = await resolveAdminPrincipalById(userId)
+  await endAccessSessionsFor(
+    ctx,
+    { userId },
+    reason,
+    new Date(),
+    (row) =>
+      person !== null &&
+      authorize(person, "vpn:admin_profile", {
+        kind: "organization",
+        organizationId: row.organizationId,
+      }).allowed &&
+      authorize(person, permissionForServiceType(row.session.serviceType), {
+        kind: "device",
+        organizationId: row.organizationId,
+        siteId: row.siteId,
+      }).allowed
+  )
+  await announceAccessChange()
 }

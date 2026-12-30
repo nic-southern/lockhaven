@@ -1,8 +1,8 @@
 import { and, lte } from "drizzle-orm"
 
+import { loadAdminTunnels } from "@nms/api-contract"
 import {
   accessSessions,
-  adminVpnProfiles,
   devices,
   eq,
   infrastructureAccessGrants,
@@ -98,7 +98,7 @@ export async function buildAccessFirewallCommand(args: {
   snatTo: string
 }) {
   const { now } = args
-  const [deviceRows, grantRows, sessionRows, profiles] = await Promise.all([
+  const [deviceRows, grantRows, sessionRows, tunnels] = await Promise.all([
     db
       .select({
         organizationId: devices.organizationId,
@@ -148,7 +148,7 @@ export async function buildAccessFirewallCommand(args: {
       .innerJoin(devices, eq(devices.id, accessSessions.deviceId))
       .innerJoin(vpnIdentities, eq(vpnIdentities.deviceId, devices.id))
       .where(eq(accessSessions.status, "active")),
-    db.select().from(adminVpnProfiles),
+    loadAdminTunnels(db),
   ])
 
   const reachable = (row: {
@@ -178,12 +178,12 @@ export async function buildAccessFirewallCommand(args: {
     reachable: reachable(row),
   }))
 
+  const profiles = tunnels.filter((tunnel) => tunnel.enabled)
   const adminForwards: AdminForwardRule[] = []
   const peerForwards: AdminForwardRule[] = []
   const sessions: FirewallSession[] = []
 
   for (const profile of profiles) {
-    if (!reachable(profile)) continue
     const sourceIp = String(profile.vpnIpv4)
 
     if (!profile.requireSessions) {

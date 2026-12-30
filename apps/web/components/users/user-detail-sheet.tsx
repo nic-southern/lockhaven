@@ -182,6 +182,7 @@ export function UserDetailSheet({
     revokeSessions.isPending ||
     forcePasswordReset.isPending
 
+  const accountLocked = user?.canManageAccount === false
   const isPlatformWide = user?.platformRole !== "member"
 
   function runConfirm() {
@@ -214,14 +215,14 @@ export function UserDetailSheet({
     suspend: {
       title: "Suspend this user?",
       description:
-        "They'll be signed out everywhere and won't be able to sign in until reactivated. Their roles are kept.",
+        "They'll be signed out everywhere and their admin VPN profiles are revoked. They can't sign in until reactivated. Their roles are kept.",
       label: "Suspend",
       destructive: true,
     },
     reactivate: {
       title: "Reactivate this user?",
       description:
-        "They'll be able to sign in again with their existing roles.",
+        "They'll be able to sign in again with their existing roles. They'll need new admin VPN profiles.",
       label: "Reactivate",
       destructive: false,
     },
@@ -420,7 +421,7 @@ export function UserDetailSheet({
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={busy || isSelf}
+                        disabled={busy || isSelf || accountLocked}
                         onClick={() => setConfirm("suspend")}
                       >
                         Suspend user
@@ -428,7 +429,7 @@ export function UserDetailSheet({
                     ) : (
                       <Button
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || accountLocked}
                         onClick={() => setConfirm("reactivate")}
                       >
                         Reactivate user
@@ -471,142 +472,157 @@ export function UserDetailSheet({
                   </div>
                 </section>
 
-                <section className="flex flex-col gap-2">
-                  <h3 className="text-sm font-medium">Passkeys</h3>
-                  {user.passkeys.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">None added.</p>
-                  ) : (
-                    <ul className="divide-y divide-border/70 rounded-lg border border-border/80">
-                      {user.passkeys.map((entry) => (
-                        <li
-                          key={entry.id}
-                          className="flex items-center gap-3 px-3 py-2 text-sm"
-                        >
-                          <FingerprintIcon className="size-4 text-muted-foreground" />
-                          <span className="flex-1 truncate">
-                            {entry.name || "Passkey"}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {formatDate(entry.createdAt)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
+                {accountLocked && !isSelf ? (
+                  <p className="text-sm text-muted-foreground">
+                    Sign-in details and account changes need a platform
+                    administrator, or a higher role than this person in every
+                    organization they belong to.
+                  </p>
+                ) : (
+                  <>
+                    <section className="flex flex-col gap-2">
+                      <h3 className="text-sm font-medium">Passkeys</h3>
+                      {user.passkeys.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          None added.
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border/70 rounded-lg border border-border/80">
+                          {user.passkeys.map((entry) => (
+                            <li
+                              key={entry.id}
+                              className="flex items-center gap-3 px-3 py-2 text-sm"
+                            >
+                              <FingerprintIcon className="size-4 text-muted-foreground" />
+                              <span className="flex-1 truncate">
+                                {entry.name || "Passkey"}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {formatDate(entry.createdAt)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
 
-                <section className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-medium">Active sessions</h3>
-                    {user.sessions.length > 0 ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => setConfirm("revokeSessions")}
-                      >
-                        Sign out everywhere
-                      </Button>
-                    ) : null}
-                  </div>
-                  {user.sessions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      No active sessions.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-border/70 rounded-lg border border-border/80">
-                      {user.sessions.map((entry) => (
-                        <li
-                          key={entry.id}
-                          className="flex items-center justify-between gap-3 px-3 py-2"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
-                            <div className="min-w-0">
-                              <p className="truncate text-sm">
-                                {describeUserAgent(entry.userAgent)}
-                              </p>
-                              <p className="truncate text-xs text-muted-foreground">
-                                {entry.ipAddress ?? "Unknown address"} · Active{" "}
-                                {formatRelativeTime(entry.updatedAt)}
-                              </p>
-                            </div>
-                          </div>
+                    <section className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-medium">Active sessions</h3>
+                        {user.sessions.length > 0 ? (
                           <Button
                             variant="ghost"
                             size="sm"
-                            disabled={busy || revokeSession.isPending}
-                            onClick={() =>
-                              revokeSession.mutate({
-                                userId: user.id,
-                                sessionId: entry.id,
-                              })
-                            }
+                            disabled={busy}
+                            onClick={() => setConfirm("revokeSessions")}
                           >
-                            Sign out
+                            Sign out everywhere
                           </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                <section className="flex flex-col gap-3 border-t border-border/70 pt-5">
-                  <h3 className="text-sm font-medium">Recovery</h3>
-                  {temporaryPassword ? (
-                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
-                      <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
-                        Temporary password — shown once
-                      </p>
-                      <div className="mt-1 flex items-center gap-2">
-                        <code className="flex-1 font-mono text-sm break-all">
-                          {temporaryPassword}
-                        </code>
-                        <Button
-                          variant="outline"
-                          size="icon-sm"
-                          aria-label="Copy temporary password"
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(
-                                temporaryPassword
-                              )
-                              setCopied(true)
-                              window.setTimeout(() => setCopied(false), 1600)
-                            } catch {
-                              toast.error("Couldn't copy")
-                            }
-                          }}
-                        >
-                          {copied ? <CheckIcon /> : <CopyIcon />}
-                        </Button>
+                        ) : null}
                       </div>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Share it securely. They must replace it at next sign-in.
-                      </p>
+                      {user.sessions.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          No active sessions.
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border/70 rounded-lg border border-border/80">
+                          {user.sessions.map((entry) => (
+                            <li
+                              key={entry.id}
+                              className="flex items-center justify-between gap-3 px-3 py-2"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm">
+                                    {describeUserAgent(entry.userAgent)}
+                                  </p>
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {entry.ipAddress ?? "Unknown address"} ·
+                                    Active {formatRelativeTime(entry.updatedAt)}
+                                  </p>
+                                </div>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={busy || revokeSession.isPending}
+                                onClick={() =>
+                                  revokeSession.mutate({
+                                    userId: user.id,
+                                    sessionId: entry.id,
+                                  })
+                                }
+                              >
+                                Sign out
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  </>
+                )}
+
+                {accountLocked ? null : (
+                  <section className="flex flex-col gap-3 border-t border-border/70 pt-5">
+                    <h3 className="text-sm font-medium">Recovery</h3>
+                    {temporaryPassword ? (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+                        <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                          Temporary password — shown once
+                        </p>
+                        <div className="mt-1 flex items-center gap-2">
+                          <code className="flex-1 font-mono text-sm break-all">
+                            {temporaryPassword}
+                          </code>
+                          <Button
+                            variant="outline"
+                            size="icon-sm"
+                            aria-label="Copy temporary password"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(
+                                  temporaryPassword
+                                )
+                                setCopied(true)
+                                window.setTimeout(() => setCopied(false), 1600)
+                              } catch {
+                                toast.error("Couldn't copy")
+                              }
+                            }}
+                          >
+                            {copied ? <CheckIcon /> : <CopyIcon />}
+                          </Button>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Share it securely. They must replace it at next
+                          sign-in.
+                        </p>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setConfirm("forcePasswordReset")}
+                      >
+                        <KeyRoundIcon />
+                        Reset password
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || isSelf}
+                        onClick={() => setConfirm("resetTwoFactor")}
+                      >
+                        <ShieldOffIcon />
+                        Reset two-step verification
+                      </Button>
                     </div>
-                  ) : null}
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setConfirm("forcePasswordReset")}
-                    >
-                      <KeyRoundIcon />
-                      Reset password
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy || isSelf}
-                      onClick={() => setConfirm("resetTwoFactor")}
-                    >
-                      <ShieldOffIcon />
-                      Reset two-step verification
-                    </Button>
-                  </div>
-                </section>
+                  </section>
+                )}
               </TabsContent>
 
               <TabsContent value="activity" className="mt-0">

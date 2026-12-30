@@ -24,6 +24,7 @@ import {
   actorOrganizationIds,
   actorSiteIds,
   assertAuthorized,
+  isPlatformAdministrator,
   manageableOrganizationIds,
 } from "./access"
 import { writeAuditEvent } from "./audit"
@@ -124,7 +125,6 @@ import {
   remoteSessionRequestSchema,
   siteBusinessHoursSchema,
   siteContactSchema,
-  siteRoles,
   trackingTagPrefixSchema,
   type ServiceType,
 } from "@nms/shared"
@@ -282,6 +282,41 @@ function assertCanManageAdminVpnProfile(
       code: "FORBIDDEN",
       message: `You can only ${action} your own admin VPN profiles`,
     })
+  }
+}
+
+/** A token's site and route policy have to belong to its organization. */
+async function assertEnrollmentTokenTarget(
+  ctx: ApiContext,
+  input: {
+    organizationId: string
+    siteId?: string | null
+    routePolicyId?: string | null
+  }
+) {
+  if (input.siteId) {
+    const [site] = await ctx.db
+      .select({ organizationId: sites.organizationId })
+      .from(sites)
+      .where(eq(sites.id, input.siteId))
+    if (
+      !site ||
+      !siteBelongsToOrganization(site.organizationId, input.organizationId)
+    ) {
+      throw new TRPCError({ code: "BAD_REQUEST" })
+    }
+  }
+  if (input.routePolicyId) {
+    const [policy] = await ctx.db
+      .select({ organizationId: routePolicies.organizationId })
+      .from(routePolicies)
+      .where(eq(routePolicies.id, input.routePolicyId))
+    if (
+      !policy ||
+      (policy.organizationId && policy.organizationId !== input.organizationId)
+    ) {
+      throw new TRPCError({ code: "BAD_REQUEST" })
+    }
   }
 }
 
@@ -698,25 +733,10 @@ const sessionCreateInput = remoteSessionRequestSchema.extend({
 })
 
 const organizationRoleValues = organizationRoles
-const siteRoleValues = siteRoles
 const membershipStatusValues = membershipStatuses
 
 const accessOrganizationMembersInput = z.object({
   organizationId: z.string().uuid(),
-})
-
-const accessOrganizationMembershipInput = z.object({
-  organizationId: z.string().uuid(),
-  userId: z.string().uuid(),
-  role: z.enum(organizationRoleValues),
-  status: z.enum(membershipStatusValues).default("active"),
-})
-
-const accessSiteMembershipInput = z.object({
-  siteId: z.string().uuid(),
-  userId: z.string().uuid(),
-  role: z.enum(siteRoleValues),
-  status: z.enum(membershipStatusValues).default("active"),
 })
 
 const accessRouter = createTRPCRouter({
@@ -960,104 +980,6 @@ const accessRouter = createTRPCRouter({
         query,
         Number(totalRow?.total ?? 0)
       )
-    }),
-  updateOrganizationMembership: adminProcedure
-    .input(accessOrganizationMembershipInput)
-    .mutation(async ({ ctx, input }) => {
-      assertAuthorized(ctx.actor, "organization:admin", {
-        kind: "userManagement",
-        organizationId: input.organizationId,
-      })
-
-      const [record] = await ctx.db
-        .insert(organizationMemberships)
-        .values({
-          id: randomUUID(),
-          organizationId: input.organizationId,
-          userId: input.userId,
-          role: input.role,
-          status: input.status,
-          createdByUserId: ctx.actor?.id ?? null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [
-            organizationMemberships.organizationId,
-            organizationMemberships.userId,
-          ],
-          set: {
-            role: input.role,
-            status: input.status,
-            updatedAt: new Date(),
-            createdByUserId: ctx.actor?.id ?? null,
-          },
-        })
-        .returning()
-
-      await writeAuditEvent(ctx, {
-        eventType: "user_membership_changed",
-        organizationId: input.organizationId,
-        eventData: {
-          targetUserId: input.userId,
-          role: input.role,
-          status: input.status,
-        },
-      })
-
-      return record
-    }),
-  updateSiteMembership: adminProcedure
-    .input(accessSiteMembershipInput)
-    .mutation(async ({ ctx, input }) => {
-      const [site] = await ctx.db
-        .select({ id: sites.id, organizationId: sites.organizationId })
-        .from(sites)
-        .where(eq(sites.id, input.siteId))
-
-      if (!site) {
-        throw new TRPCError({ code: "NOT_FOUND" })
-      }
-
-      assertAuthorized(ctx.actor, "organization:admin", {
-        kind: "userManagement",
-        organizationId: site.organizationId,
-      })
-
-      const [record] = await ctx.db
-        .insert(siteMemberships)
-        .values({
-          id: randomUUID(),
-          siteId: input.siteId,
-          userId: input.userId,
-          role: input.role,
-          status: input.status,
-          createdByUserId: ctx.actor?.id ?? null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .onConflictDoUpdate({
-          target: [siteMemberships.siteId, siteMemberships.userId],
-          set: {
-            role: input.role,
-            status: input.status,
-            updatedAt: new Date(),
-            createdByUserId: ctx.actor?.id ?? null,
-          },
-        })
-        .returning()
-
-      await writeAuditEvent(ctx, {
-        eventType: "user_site_access_changed",
-        organizationId: site.organizationId,
-        eventData: {
-          targetUserId: input.userId,
-          grants: [{ siteId: input.siteId, role: input.role }],
-          status: input.status,
-        },
-      })
-
-      return record
     }),
 })
 
@@ -2438,6 +2360,7 @@ export const appRouter = createTRPCRouter({
           organizationId: input.organizationId,
           siteId: input.siteId ?? null,
         })
+        await assertEnrollmentTokenTarget(ctx, input)
 
         if (input.siteWide) {
           const activeTokens = await ctx.db
@@ -2603,22 +2526,12 @@ export const appRouter = createTRPCRouter({
           siteId: existing.siteId,
         })
 
-        if (input.siteId) {
-          const [site] = await ctx.db
-            .select()
-            .from(sites)
-            .where(eq(sites.id, input.siteId))
-
-          if (
-            !site ||
-            !siteBelongsToOrganization(
-              site.organizationId,
-              input.organizationId
-            )
-          ) {
-            throw new TRPCError({ code: "BAD_REQUEST" })
-          }
-        }
+        assertAuthorized(ctx.actor, "device:enroll", {
+          kind: "enrollmentToken",
+          organizationId: input.organizationId,
+          siteId: input.siteId ?? null,
+        })
+        await assertEnrollmentTokenTarget(ctx, input)
 
         if (input.siteWide) {
           const activeTokens = await ctx.db
@@ -3345,6 +3258,7 @@ export const appRouter = createTRPCRouter({
             wireguardPublicKey: keyPair.publicKey,
             label: input.label ?? null,
             serverPeerEnabled: true,
+            requireSessions: true,
             revokedAt: null,
             createdAt: now,
             updatedAt: now,
@@ -3392,6 +3306,16 @@ export const appRouter = createTRPCRouter({
         }
 
         assertCanManageAdminVpnProfile(actor, profile, "reissue")
+        if (
+          (profile.revokedAt || !profile.serverPeerEnabled) &&
+          !isPlatformAdministrator(actor)
+        ) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "Only a platform administrator can restore a revoked profile. Create a new profile instead.",
+          })
+        }
 
         const [organization] = await ctx.db
           .select()
@@ -3411,6 +3335,8 @@ export const appRouter = createTRPCRouter({
           .set({
             wireguardPublicKey: keyPair.publicKey,
             serverPeerEnabled: true,
+            // A restored profile starts closed, like a new one.
+            requireSessions: profile.revokedAt ? true : undefined,
             revokedAt: null,
             updatedAt: now,
           })
@@ -3509,6 +3435,17 @@ export const appRouter = createTRPCRouter({
         }
 
         assertCanManageAdminVpnProfile(actor, profile, "update")
+        if (
+          input.requireSessions === false &&
+          profile.requireSessions &&
+          !isPlatformAdministrator(actor)
+        ) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "Only a platform administrator can let a profile connect without sessions.",
+          })
+        }
 
         const now = new Date()
         const [updated] = await ctx.db

@@ -25,6 +25,7 @@ import {
 } from "@nms/auth"
 import {
   account,
+  adminVpnProfiles,
   auditEvents,
   organizationMemberships,
   organizations,
@@ -48,6 +49,7 @@ import {
   platformRoles,
   siteGrantSchema,
   userInviteSchema,
+  type OrganizationRole,
   type PlatformRole,
 } from "@nms/shared"
 import {
@@ -58,6 +60,11 @@ import {
 } from "@nms/notifications"
 
 import { manageableOrganizationIds } from "../access"
+import { endLostAccess } from "../access-sessions"
+import {
+  canChangeOrganizationRole,
+  canManageAccount,
+} from "../account-management"
 import { writeAuditEvent } from "../audit"
 import {
   canGrantOrganizationRole,
@@ -134,7 +141,17 @@ async function loadTargetUser(ctx: ApiContext, userId: string) {
     .from(organizationMemberships)
     .where(eq(organizationMemberships.userId, userId))
 
-  return { record, memberships }
+  const siteOrganizations = await ctx.db
+    .select({ organizationId: sites.organizationId })
+    .from(siteMemberships)
+    .innerJoin(sites, eq(sites.id, siteMemberships.siteId))
+    .where(eq(siteMemberships.userId, userId))
+
+  return {
+    record,
+    memberships,
+    siteOrganizationIds: siteOrganizations.map((row) => row.organizationId),
+  }
 }
 
 /**
@@ -172,6 +189,43 @@ async function assertCanManageUser(ctx: ApiContext, targetUserId: string) {
   }
 
   return { actor, target, manageable }
+}
+
+type ManagedUser = Awaited<ReturnType<typeof assertCanManageUser>>
+
+function managesAccount({ actor, target }: ManagedUser) {
+  return (
+    hasPlatformWideAccess(actor) ||
+    canManageAccount({
+      managerRoles: actor.organizationMemberships.filter(
+        (membership) => membership.status === "active"
+      ),
+      targetRoles: target.memberships,
+      targetSiteOrganizationIds: target.siteOrganizationIds,
+    })
+  )
+}
+
+/**
+ * For actions on the whole account rather than one organization's roles.
+ * Platform owners and admins may; organization owners and admins need a higher
+ * role than the person in every organization the person belongs to.
+ */
+async function assertCanManageAccount(
+  ctx: ApiContext,
+  targetUserId: string,
+  options: { orOwn?: boolean } = {}
+) {
+  const managed = await assertCanManageUser(ctx, targetUserId)
+  const own = managed.actor.id === targetUserId
+  if (!managesAccount(managed) && !(options.orOwn && own)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message:
+        "Ask a platform administrator to change this account. You need a higher role than this person in every organization they belong to.",
+    })
+  }
+  return managed
 }
 
 function thrownTrpcError(error: unknown): TRPCError | null {
@@ -403,7 +457,10 @@ export const usersRouter = createTRPCRouter({
     }),
 
   get: adminProcedure.input(userIdInput).query(async ({ ctx, input }) => {
-    const { target, manageable } = await assertCanManageUser(ctx, input.userId)
+    const managed = await assertCanManageUser(ctx, input.userId)
+    const { target, manageable } = managed
+    const accountManaged =
+      managesAccount(managed) || managed.actor.id === target.record.id
 
     const [orgRows, siteRows, sessionRows, passkeyRows, auditRows] =
       await Promise.all([
@@ -468,9 +525,14 @@ export const usersRouter = createTRPCRouter({
           })
           .from(auditEvents)
           .where(
-            or(
-              eq(auditEvents.actorUserId, input.userId),
-              sql`${auditEvents.eventData} ->> 'targetUserId' = ${input.userId}`
+            and(
+              or(
+                eq(auditEvents.actorUserId, input.userId),
+                sql`${auditEvents.eventData} ->> 'targetUserId' = ${input.userId}`
+              ),
+              accountManaged
+                ? undefined
+                : inArray(auditEvents.organizationId, manageable ?? [])
             )
           )
           .orderBy(desc(auditEvents.createdAt))
@@ -496,8 +558,9 @@ export const usersRouter = createTRPCRouter({
       createdAt: target.record.createdAt,
       organizationMemberships: visible(orgRows),
       siteMemberships: visible(siteRows),
-      sessions: sessionRows,
-      passkeys: passkeyRows,
+      canManageAccount: managesAccount(managed),
+      sessions: accountManaged ? sessionRows : [],
+      passkeys: accountManaged ? passkeyRows : [],
       recentActivity: auditRows,
     }
   }),
@@ -983,6 +1046,8 @@ export const usersRouter = createTRPCRouter({
         .set({ role: input.role, updatedAt: new Date() })
         .where(eq(user.id, input.userId))
 
+      await endLostAccess(ctx, input.userId, "access_changed")
+
       await writeAuditEvent(ctx, {
         eventType: "user_role_changed",
         eventData: {
@@ -1005,21 +1070,36 @@ export const usersRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { actor, manageable } = await assertCanManageUser(ctx, input.userId)
+      const { actor, target, manageable } = await assertCanManageUser(
+        ctx,
+        input.userId
+      )
       assertOrganizationManageable(manageable, input.organizationId)
 
-      // Org admins (non-platform) cannot hand out owner roles.
-      if (
-        !hasPlatformWideAccess(actor) &&
-        input.role === "owner" &&
-        !actor.organizationMemberships.some(
-          (membership) =>
-            membership.organizationId === input.organizationId &&
-            membership.role === "owner" &&
-            membership.status === "active"
+      const roleIn = (
+        memberships: {
+          organizationId: string
+          role: OrganizationRole
+          status: string
+        }[]
+      ) =>
+        memberships.find(
+          (membership) => membership.organizationId === input.organizationId
         )
+      const actorMembership = roleIn(actor.organizationMemberships)
+      if (
+        !canChangeOrganizationRole({
+          platformWide: hasPlatformWideAccess(actor),
+          actorRole:
+            actorMembership?.status === "active" ? actorMembership.role : null,
+          currentRole: roleIn(target.memberships)?.role ?? null,
+          nextRole: input.role,
+        })
       ) {
-        throw new TRPCError({ code: "FORBIDDEN" })
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only an owner can give, change or remove the owner role.",
+        })
       }
 
       if (input.role === null) {
@@ -1053,6 +1133,8 @@ export const usersRouter = createTRPCRouter({
             },
           })
       }
+
+      await endLostAccess(ctx, input.userId, "access_changed")
 
       await writeAuditEvent(ctx, {
         eventType: "user_membership_changed",
@@ -1120,6 +1202,8 @@ export const usersRouter = createTRPCRouter({
         }
       })
 
+      await endLostAccess(ctx, input.userId, "access_changed")
+
       await writeAuditEvent(ctx, {
         eventType: "user_site_access_changed",
         organizationId: input.organizationId,
@@ -1132,7 +1216,7 @@ export const usersRouter = createTRPCRouter({
   suspend: adminProcedure
     .input(userIdInput)
     .mutation(async ({ ctx, input }) => {
-      const { actor, target } = await assertCanManageUser(ctx, input.userId)
+      const { actor, target } = await assertCanManageAccount(ctx, input.userId)
       if (actor.id === target.record.id) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -1141,15 +1225,32 @@ export const usersRouter = createTRPCRouter({
       }
 
       const now = new Date()
-      await ctx.db
-        .update(user)
-        .set({ status: "suspended", disabledAt: now, updatedAt: now })
-        .where(eq(user.id, input.userId))
+      const tunnels = await ctx.db.transaction(async (tx) => {
+        await tx
+          .update(user)
+          .set({ status: "suspended", disabledAt: now, updatedAt: now })
+          .where(eq(user.id, input.userId))
+        return tx
+          .update(adminVpnProfiles)
+          .set({ serverPeerEnabled: false, revokedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(adminVpnProfiles.userId, input.userId),
+              isNull(adminVpnProfiles.revokedAt)
+            )
+          )
+          .returning({ id: adminVpnProfiles.id })
+      })
+      await endLostAccess(ctx, input.userId, "user_suspended")
       const revoked = await revokeAllSessions(ctx, input.userId)
 
       await writeAuditEvent(ctx, {
         eventType: "user_suspended",
-        eventData: { targetUserId: input.userId, sessionsRevoked: revoked },
+        eventData: {
+          targetUserId: input.userId,
+          sessionsRevoked: revoked,
+          tunnelsRevoked: tunnels.length,
+        },
       })
 
       return { ok: true }
@@ -1158,7 +1259,7 @@ export const usersRouter = createTRPCRouter({
   reactivate: adminProcedure
     .input(userIdInput)
     .mutation(async ({ ctx, input }) => {
-      await assertCanManageUser(ctx, input.userId)
+      await assertCanManageAccount(ctx, input.userId)
 
       await ctx.db
         .update(user)
@@ -1176,7 +1277,7 @@ export const usersRouter = createTRPCRouter({
   resetTwoFactor: adminProcedure
     .input(userIdInput)
     .mutation(async ({ ctx, input }) => {
-      await assertCanManageUser(ctx, input.userId)
+      await assertCanManageAccount(ctx, input.userId)
 
       const removedPasskeys = await ctx.db
         .delete(passkey)
@@ -1208,7 +1309,7 @@ export const usersRouter = createTRPCRouter({
   forcePasswordReset: adminProcedure
     .input(userIdInput)
     .mutation(async ({ ctx, input }) => {
-      await assertCanManageUser(ctx, input.userId)
+      await assertCanManageAccount(ctx, input.userId)
 
       const temporaryPassword = generateTemporaryPassword()
       const passwordHash = await hashPassword(temporaryPassword)
@@ -1250,7 +1351,7 @@ export const usersRouter = createTRPCRouter({
   revokeSessions: adminProcedure
     .input(userIdInput)
     .mutation(async ({ ctx, input }) => {
-      await assertCanManageUser(ctx, input.userId)
+      await assertCanManageAccount(ctx, input.userId, { orOwn: true })
       const revoked = await revokeAllSessions(ctx, input.userId)
 
       await writeAuditEvent(ctx, {
@@ -1268,7 +1369,7 @@ export const usersRouter = createTRPCRouter({
   revokeSession: adminProcedure
     .input(userIdInput.extend({ sessionId: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
-      await assertCanManageUser(ctx, input.userId)
+      await assertCanManageAccount(ctx, input.userId, { orOwn: true })
       const deleted = await ctx.db
         .delete(session)
         .where(

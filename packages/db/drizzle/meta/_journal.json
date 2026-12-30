@@ -379,6 +379,13 @@
       "when": 1784500000000,
       "tag": "0063_device_join_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1784600000000,
+      "tag": "0064_require_sessions_default",
+      "breakpoints": true
     }
   ]
 }
