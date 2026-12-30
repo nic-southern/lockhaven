@@ -3,11 +3,7 @@ import { redirect } from "next/navigation"
 
 import { auth } from "@/auth"
 import { isAllowedFieldRedirectUri, issueFieldHandoff } from "@/lib/field-auth"
-import { getServerProductName } from "@/lib/product-name"
-
-function encodeNextPath(path: string) {
-  return encodeURIComponent(path)
-}
+import { signInPath } from "@/lib/sign-in-path"
 
 export default async function FieldAuthPage({
   searchParams,
@@ -20,7 +16,6 @@ export default async function FieldAuthPage({
   const params = await searchParams
   const redirectUri = params.redirect_uri?.trim() ?? ""
   const state = params.state?.trim() || null
-  const productName = getServerProductName()
 
   if (!redirectUri || !isAllowedFieldRedirectUri(redirectUri)) {
     return (
@@ -29,7 +24,7 @@ export default async function FieldAuthPage({
           Cannot continue
         </h1>
         <p className="text-sm text-muted-foreground">
-          Open sign-in from the {productName} field app on this computer.
+          Go back to the app and start the sign-in again from there.
         </p>
       </main>
     )
@@ -45,7 +40,7 @@ export default async function FieldAuthPage({
   }`
 
   if (!session?.user?.id) {
-    redirect(`/sign-in?next=${encodeNextPath(returnPath)}`)
+    redirect(signInPath(returnPath))
   }
 
   let code: string
@@ -63,8 +58,7 @@ export default async function FieldAuthPage({
           Cannot continue
         </h1>
         <p className="text-sm text-muted-foreground">
-          We could not prepare a field session. Close this window and try again
-          from the app.
+          The sign-in could not be finished. Go back to the app and try again.
         </p>
       </main>
     )
