@@ -11,9 +11,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Small secrets, encrypted with a key that never leaves the phone's keystore. */
-class Secrets(context: Context) {
-    private val saved = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
+/**
+ * Small secrets, encrypted with a key that never leaves the phone's keystore.
+ * Android doesn't share changes to one [file] between processes.
+ */
+class Secrets(context: Context, file: String = "secrets") {
+    private val saved = context.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     fun get(name: String): String? {
         val bytes = Base64.decode(saved.getString(name, null) ?: return null, Base64.NO_WRAP)

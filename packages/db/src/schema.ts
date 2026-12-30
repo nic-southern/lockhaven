@@ -70,6 +70,8 @@ import {
   type AccessSessionServiceType,
   type AccessSessionSource,
   type AccessSessionStatus,
+  type SessionApprovalKind,
+  type SessionApprovalStatus,
 } from "@nms/shared"
 
 export const statusEnum = pgEnum("device_status", deviceStatuses)
@@ -154,6 +156,8 @@ export const user = pgTable("user", {
   disabledAt: timestamp("disabled_at", { withTimezone: true }),
   invitedBy: text("invited_by"),
   ssoMfaTrusted: boolean("sso_mfa_trusted").notNull().default(false),
+  /** Sessions that connected apps ask for wait for this person's approval. */
+  approveAppSessions: boolean("approve_app_sessions").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -1268,6 +1272,70 @@ export const accessSessions = pgTable(
       table.deviceId,
       table.status
     ),
+  })
+)
+
+/** A session, or more time for one, that a connected app asked for. */
+export const sessionApprovals = pgTable(
+  "session_approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<SessionApprovalKind>().notNull(),
+    serviceType: text("service_type")
+      .$type<AccessSessionServiceType>()
+      .notNull(),
+    deviceIds: uuid("device_ids").array().notNull(),
+    deviceNames: text("device_names").array().notNull(),
+    adminProfileId: uuid("admin_profile_id")
+      .notNull()
+      .references(() => adminVpnProfiles.id, { onDelete: "cascade" }),
+    minutes: integer("minutes").notNull(),
+    reason: text("reason"),
+    /** The session to extend, or the one that was started. */
+    groupId: uuid("group_id"),
+    status: text("status")
+      .$type<SessionApprovalStatus>()
+      .notNull()
+      .default("pending"),
+    /** Why an approved request still didn't work. */
+    message: text("message"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    userIdx: index("session_approvals_user_idx").on(
+      table.userId,
+      table.status,
+      table.expiresAt
+    ),
+  })
+)
+
+/** A phone that is told about requests. Its token can't approve anything. */
+export const approvalListeners = pgTable(
+  "approval_listeners",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    label: text("label").notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    userIdx: index("approval_listeners_user_idx").on(table.userId),
   })
 )
 

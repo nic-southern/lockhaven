@@ -42,6 +42,8 @@ type console struct {
 	sessions map[string]*session
 	profile  object
 	next     int
+	requests []object
+	phones   []object
 }
 
 var ports = map[string]int{"ssh": 22, "vnc": 5900}
@@ -133,6 +135,12 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/field/auth/revoke":
 		reply(w, object{})
 		return
+	case "/lab/ask":
+		c.ask()
+		return
+	case "/api/app/requests":
+		c.stream(w, r)
+		return
 	}
 	procedure, found := strings.CutPrefix(r.URL.Path, "/api/trpc/")
 	if !found || r.Header.Get("Authorization") != "Bearer lab-token" {
@@ -156,6 +164,52 @@ func (c *console) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func reply(w http.ResponseWriter, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// ask adds a request, as if Claude wanted to open a session.
+func (c *console) ask() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.next++
+	c.requests = append(c.requests, object{
+		"id": fmt.Sprintf("lab-request-%d", c.next), "type": "session",
+		"title": "Claude wants to open SSH to Cabinet 03", "detail": "For 30 minutes.",
+		"reason": "Check why the kiosk restarts", "expiresAt": time.Now().Add(5 * time.Minute).UTC(),
+	})
+}
+
+// waiting returns the requests that nobody answered yet.
+func (c *console) waiting() []object {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	left := []object{}
+	for _, request := range c.requests {
+		if expires, _ := request["expiresAt"].(time.Time); time.Now().Before(expires) {
+			left = append(left, request)
+		}
+	}
+	c.requests = left
+	return left
+}
+
+// stream sends the waiting requests whenever they change, and once a minute.
+func (c *console) stream(w http.ResponseWriter, r *http.Request) {
+	token := r.Header.Get("Authorization")
+	if token != "Bearer lab-token" && token != "Bearer lab-phone" {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	last, sent := "", time.Time{}
+	for r.Context().Err() == nil {
+		list, _ := json.Marshal(object{"requests": c.waiting()})
+		if string(list) != last || time.Since(sent) > 55*time.Second {
+			last, sent = string(list), time.Now()
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", list)
+			_ = http.NewResponseController(w).Flush()
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 func (c *console) call(procedure string, input object) (any, error) {
@@ -183,6 +237,23 @@ func (c *console) call(procedure string, input object) (any, error) {
 	case "adminVpn.update":
 		c.profile["requireSessions"] = input["requireSessions"]
 		return c.profile, nil
+	case "sessionApprovals.settings":
+		return object{"required": true, "phones": append([]object{}, c.phones...)}, nil
+	case "sessionApprovals.addPhone":
+		c.phones = []object{{"id": "lab-phone", "label": input["label"]}}
+		return object{"id": "lab-phone", "token": "lab-phone"}, nil
+	case "sessionApprovals.removePhone":
+		c.phones = nil
+		return object{"removed": true}, nil
+	case "sessionApprovals.decide":
+		for i, request := range c.requests {
+			if request["id"] == input["id"] {
+				c.requests = append(append([]object{}, c.requests[:i]...), c.requests[i+1:]...)
+				log.Printf("%v: %v", request["id"], input["decision"])
+				return object{"status": "done"}, nil
+			}
+		}
+		return nil, fmt.Errorf("this request was already answered or has expired")
 	case "accessSessions.active":
 		live := []object{}
 		for id, s := range c.sessions {

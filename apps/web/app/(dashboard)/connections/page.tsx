@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { StatStrip } from "@/components/dashboard/stat-strip"
 import { ServicesTable } from "@/components/sessions/services-table"
+import { SessionApprovalsCard } from "@/components/sessions/session-approvals-card"
 import { SessionsTable } from "@/components/sessions/sessions-table"
 import { TimedSessionsCard } from "@/components/sessions/timed-sessions-card"
 import { UnprovisionedCard } from "@/components/sessions/unprovisioned-card"
@@ -96,6 +97,7 @@ function ConnectionsContent() {
         ]}
       />
 
+      <SessionApprovalsCard />
       <TimedSessionsCard />
       <UnprovisionedCard />
 

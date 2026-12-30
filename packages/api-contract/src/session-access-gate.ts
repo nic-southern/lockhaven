@@ -12,6 +12,7 @@ import {
   type AccessRequestStatus,
 } from "@nms/shared"
 
+import { announceApprovalChange } from "./access-changes"
 import { enqueueAccessRequestNotifications } from "./access-request-notify"
 import { writeAuditEvent } from "./audit"
 import type { ApiContext } from "./context"
@@ -237,6 +238,8 @@ export async function resolveSessionAccessGate(
     serviceType: input.serviceType,
     expiresAt: created.expiresAt.toISOString(),
   })
+
+  await announceApprovalChange(null)
 
   return { kind: "pending", request: created }
 }

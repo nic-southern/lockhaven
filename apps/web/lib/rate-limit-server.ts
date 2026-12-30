@@ -28,6 +28,7 @@ export const rateLimitPolicies = {
   apiKeyAuthPerAddress: { capacity: 30, refillPerSecond: 15 / 60 },
   connectedAppPerAddress: { capacity: 240, refillPerSecond: 4 },
   connectedAppPerUser: { capacity: 60, refillPerSecond: 1 },
+  approvalStreamPerAddress: { capacity: 60, refillPerSecond: 0.5 },
   apiKeyPerKey: { capacity: 120, refillPerSecond: 2 },
 } satisfies Record<string, TokenBucketOptions>
 

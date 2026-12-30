@@ -38,6 +38,10 @@ import type { ApiContext } from "./context"
 import { permissionForServiceType } from "./helpers"
 import { combineConditions, deviceScopeCondition } from "./scope"
 import { resolveSessionAccessGate } from "./session-access-gate"
+import {
+  appSessionsNeedApproval,
+  requestSessionApproval,
+} from "./session-approvals"
 
 /** Which devices a session covers. Site, tag and list are SSH only. */
 export type AccessSessionTarget =
@@ -52,6 +56,8 @@ export type StartAccessSessionInput = {
   minutes?: number
   reason: string
   source: AccessSessionSource
+  /** The person said yes to this very request. Never set it from input. */
+  approved?: boolean
 }
 
 type SkippedDevice = { deviceId: string; deviceName: string; message: string }
@@ -379,6 +385,28 @@ export async function startAccessSession(
     accessRequestId = gate.accessRequestId
   }
 
+  if (
+    input.source === "claude" &&
+    !input.approved &&
+    (await appSessionsNeedApproval(ctx))
+  ) {
+    const waiting = await requestSessionApproval(
+      ctx,
+      {
+        kind: "start",
+        serviceType: input.serviceType,
+        deviceIds: included.map((device) => device.id),
+        adminProfileId: tunnel.id,
+        minutes: duration.minutes,
+        reason: reason.reason,
+        groupId: null,
+        organizationId: tunnel.organizationId,
+      },
+      now
+    )
+    return { status: "needs_approval" as const, ...waiting }
+  }
+
   const planned = included.map((device) => ({
     device,
     tunnel,
@@ -506,7 +534,13 @@ function rowDevice(row: LiveSessionRow) {
 /** Moves the end of a live session to `minutes` from now, within its limit. */
 export async function extendAccessSession(
   ctx: ApiContext,
-  input: { groupId: string; minutes: number },
+  input: {
+    groupId: string
+    minutes: number
+    source: AccessSessionSource
+    /** The person said yes to this very request. Never set it from input. */
+    approved?: boolean
+  },
   now = new Date()
 ) {
   const actor = requireActor(ctx.actor)
@@ -552,6 +586,29 @@ export async function extendAccessSession(
     )
   }
 
+  if (
+    input.source === "claude" &&
+    !input.approved &&
+    (await appSessionsNeedApproval(ctx))
+  ) {
+    const waiting = await requestSessionApproval(
+      ctx,
+      {
+        kind: "extend",
+        serviceType: first.session.serviceType,
+        deviceIds: [...new Set(rows.map((row) => row.session.deviceId))],
+        adminProfileId: first.session.adminProfileId,
+        minutes: input.minutes,
+        reason: first.session.reason,
+        groupId: input.groupId,
+        organizationId: first.organizationId,
+        notAfter: first.session.expiresAt,
+      },
+      now
+    )
+    return { status: "needs_approval" as const, ...waiting }
+  }
+
   await ctx.db.transaction(async (tx) => {
     const updated = await tx
       .update(accessSessions)
@@ -584,7 +641,7 @@ export async function extendAccessSession(
     )
   })
   await announceAccessChange()
-  return { groupId: input.groupId, expiresAt }
+  return { status: "active" as const, groupId: input.groupId, expiresAt }
 }
 
 /**

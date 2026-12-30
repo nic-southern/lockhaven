@@ -6,6 +6,7 @@ import "package:flutter/foundation.dart";
 import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/link.dart";
+import "package:lockhaven_app/requests.dart";
 import "package:lockhaven_app/session.dart";
 import "package:lockhaven_app/theme.dart";
 
@@ -39,6 +40,11 @@ class Settings {
 
   /// Workspaces the person signed in to before, newest first.
   List<String> get hubs => {if (hub.isNotEmpty) hub, ..._list("hubs")}.toList();
+
+  /// Whether this phone shows approval notifications; null before that was
+  /// asked.
+  bool? get alerts => _values["alerts"] as bool?;
+  set alerts(bool? value) => _set("alerts", value ?? false);
 
   List<String> get recent => _list("recent");
   List<String> get reasons => _list("reasons");
@@ -79,7 +85,8 @@ class AppState extends ChangeNotifier {
     this.settings, {
     String? computer,
     Hub Function(Login login)? connect,
-  })  : tunnelLabel = "Keyonloan app on ${computer ?? Platform.localHostname}",
+  })  : _computer = computer ?? Platform.localHostname,
+        tunnelLabel = "Keyonloan app on ${computer ?? Platform.localHostname}",
         formerTunnelLabel =
             "Lockhaven app on ${computer ?? Platform.localHostname}",
         _connect = connect ?? Hub.new {
@@ -88,6 +95,10 @@ class AppState extends ChangeNotifier {
 
   final Core core;
   final Settings settings;
+  final String _computer;
+
+  /// What waits for the person's answer.
+  late final requests = Requests(core, settings, notifyListeners);
   final Hub Function(Login login) _connect;
   late final Timer _clock;
 
@@ -191,10 +202,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _use(Login login) {
-    hub = _connect(login);
+  void _use(Login login, {bool fresh = false}) {
+    final hub = this.hub = _connect(login);
     unawaited(refresh());
+    requests.follow(hub);
+    unawaited(requests.resumeAlerts(_computer, fresh: fresh));
   }
+
+  /// Answers a request. Returns why it didn't work, or null.
+  Future<String?> answer(WaitingRequest request, {required bool yes}) async {
+    final problem = await requests.answer(request, yes: yes);
+    // An approved session shows up in the list.
+    if (problem == null && yes) unawaited(refresh());
+    return problem;
+  }
+
+  Future<String?> setAlerts(bool on) => requests.setAlerts(_computer, on: on);
 
   Future<void> signIn(String address) async {
     final signIn = BrowserSignIn(address);
@@ -205,7 +228,7 @@ class AppState extends ChangeNotifier {
       final login = await signIn.run();
       settings.hub = address;
       await _save(_loginSecret, jsonEncode(login));
-      _use(login);
+      _use(login, fresh: true);
     } on HubException catch (error) {
       signInError = error.message;
     } on SocketException {
@@ -221,6 +244,7 @@ class AppState extends ChangeNotifier {
     if (old == null) return;
     await endAll();
     hub = null;
+    requests.stop();
     links.clear();
     devices = const [];
     _sessions = const [];
@@ -232,6 +256,7 @@ class AppState extends ChangeNotifier {
     await core.ask("tunnel.down");
     await _forget(_loginSecret);
     await _forget(_tunnelSecret);
+    await requests.forgetPhone(old);
     try {
       await old.signOut();
     } on HubException {
@@ -303,6 +328,7 @@ class AppState extends ChangeNotifier {
   /// The hub no longer accepts the login. Open sessions keep their own time.
   void _loginEnded() {
     signInError = "Your sign-in ended. Sign in again.";
+    requests.stop();
     hub?.close();
     hub = null;
     unawaited(_forget(_loginSecret));
@@ -748,6 +774,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _clock.cancel();
+    requests.stop();
     super.dispose();
   }
 }

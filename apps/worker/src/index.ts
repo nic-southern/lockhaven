@@ -24,6 +24,7 @@ import {
   managementServices,
   remoteSessions,
   routePolicies,
+  sessionApprovals,
   sql,
   vpnIdentities,
   vpnPeerSamples,
@@ -912,6 +913,16 @@ async function pruneHistory() {
       and(
         inArray(accessRequests.status, ["pending", "approved"]),
         lte(accessRequests.expiresAt, now)
+      )
+    )
+
+  await db
+    .update(sessionApprovals)
+    .set({ status: "expired" })
+    .where(
+      and(
+        eq(sessionApprovals.status, "pending"),
+        lte(sessionApprovals.expiresAt, now)
       )
     )
 

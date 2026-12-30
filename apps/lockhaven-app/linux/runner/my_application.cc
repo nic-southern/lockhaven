@@ -18,6 +18,30 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Shows a request as a desktop notification, or takes it back. Clicking one
+// brings the window to the front. A Flatpak needs no permission for this.
+static void links_call_cb(FlMethodChannel* channel, FlMethodCall* call,
+                          gpointer data) {
+  GApplication* application = G_APPLICATION(data);
+  const gchar* method = fl_method_call_get_name(call);
+  FlValue* args = fl_method_call_get_args(call);
+  if (strcmp(method, "notify") == 0) {
+    auto text = [args](const char* key) {
+      return fl_value_get_string(fl_value_lookup_string(args, key));
+    };
+    g_autoptr(GNotification) notification = g_notification_new(text("title"));
+    g_notification_set_body(notification, text("body"));
+    g_notification_set_priority(notification, G_NOTIFICATION_PRIORITY_HIGH);
+    g_application_send_notification(application, text("id"), notification);
+  } else if (strcmp(method, "withdraw") == 0) {
+    g_application_withdraw_notification(application, fl_value_get_string(args));
+  } else {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  fl_method_call_respond_success(call, nullptr, nullptr);
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -58,6 +82,8 @@ static void my_application_activate(GApplication* application) {
   self->links = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
       "lockhaven/links", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(self->links, links_call_cb, self,
+                                            nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

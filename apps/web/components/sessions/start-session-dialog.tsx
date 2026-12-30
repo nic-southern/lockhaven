@@ -151,7 +151,7 @@ function StartSessionForm({
         utils.accessSessions.active.invalidate(),
         utils.accessRequests.mine.invalidate(),
       ])
-      if (result.status === "pending_approval") {
+      if (result.status !== "active") {
         toast.message("Waiting for approval")
       } else {
         const [first] = result.devices

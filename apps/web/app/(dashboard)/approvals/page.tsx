@@ -20,6 +20,7 @@ import { AccessDenied } from "@/components/dashboard/access-denied"
 import { EmptyState } from "@/components/dashboard/empty-state"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { SectionCard } from "@/components/dashboard/section-card"
+import { SessionApprovalsCard } from "@/components/sessions/session-approvals-card"
 import { formatDate, formatRelativeTime } from "@/lib/dashboard"
 import { serviceTypeLabel } from "@/lib/devices"
 import { buildListQuery, columnFiltersToRecord } from "@/lib/list-query"
@@ -282,6 +283,7 @@ export default function ApprovalsPage() {
         title="Approvals"
         description="Review session requests, playbook actions, and after-hours runs before they run."
       />
+      <SessionApprovalsCard />
       <SectionCard
         title="After-hours runs"
         description="Approve a location's after-close steps before its devices pick them up."
