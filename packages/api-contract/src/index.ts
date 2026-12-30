@@ -7,6 +7,7 @@ export {
   tryLinkDevicesToAssets,
   upsertAssetFromDeviceReport,
 } from "./asset-link"
+export { canViewRecording } from "./session-recordings"
 export { loadAdminTunnels } from "./admin-tunnels"
 export { loadAttachCandidates } from "./attach-candidates"
 export { checkDeviceJoin, requestDeviceJoin } from "./device-join"

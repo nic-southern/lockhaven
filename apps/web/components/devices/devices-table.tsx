@@ -211,6 +211,7 @@ export function DevicesTable({
   const can = (permission: string) => permissions.includes(permission as never)
   const canUpdate = can("device:update")
   const canRevoke = can("device:revoke_vpn")
+  const canMove = can("site:admin")
   const canDelete = can("device:delete")
   const compact = variant === "compact"
   const [importOpen, setImportOpen] = React.useState(false)
@@ -750,7 +751,7 @@ export function DevicesTable({
                 label: "Open",
                 onSelect: () => router.push(`/devices/${row.original.id}`),
               },
-              ...(canUpdate
+              ...(canMove
                 ? [
                     {
                       label: "Move to site…",
@@ -765,9 +766,14 @@ export function DevicesTable({
                       onSelect: () =>
                         openBulk("assign_route_policy", [row.original.id]),
                     },
+                  ]
+                : []),
+              ...(canUpdate
+                ? [
                     {
                       label: "Add tags…",
                       icon: TagIcon,
+                      separatorBefore: !canMove,
                       onSelect: () => openBulk("add_tags", [row.original.id]),
                     },
                     {
@@ -809,7 +815,16 @@ export function DevicesTable({
     }
 
     return defs
-  }, [compact, addTagFilter, router, canUpdate, canRevoke, canDelete, openBulk])
+  }, [
+    compact,
+    addTagFilter,
+    router,
+    canUpdate,
+    canMove,
+    canRevoke,
+    canDelete,
+    openBulk,
+  ])
 
   const total = pageQuery.data?.total ?? 0
   const rows = pageQuery.data?.items
@@ -975,22 +990,26 @@ export function DevicesTable({
           const ids = selected.map((row) => row.original.id)
           return (
             <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => openBulk("assign_site", ids)}
-              >
-                <MapPinIcon />
-                Site
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => openBulk("assign_route_policy", ids)}
-              >
-                <RouteIcon />
-                Policy
-              </Button>
+              {canMove ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openBulk("assign_site", ids)}
+                  >
+                    <MapPinIcon />
+                    Site
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openBulk("assign_route_policy", ids)}
+                  >
+                    <RouteIcon />
+                    Policy
+                  </Button>
+                </>
+              ) : null}
               <Button
                 size="sm"
                 variant="outline"

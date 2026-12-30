@@ -158,7 +158,7 @@ tunnel public key, serial, then hostname.
 - More than one candidate is `ambiguous` (409). Hub never picks one.
 - A hostname match whose stored serial disagrees with the request is
   `hostname_conflict` (409).
-- Revoked devices stay rejected (`revoked`, 409). Revocation is not bypassed
+- Revoked devices stay rejected (`revoked`, 409; check-ins get a 403). Revocation is not bypassed
   by re-enroll.
 
 Re-enroll is allowed for any currently valid enrollment token. Imaging tokens

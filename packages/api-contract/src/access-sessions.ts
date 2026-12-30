@@ -31,7 +31,7 @@ import {
 import { decryptSecret } from "@nms/remote-access"
 import { normalizeVpnIpv4 } from "@nms/vpn"
 
-import { requireActor } from "./access"
+import { canRevealCredentials, requireActor } from "./access"
 import { announceAccessChange } from "./access-changes"
 import { writeAuditEvents } from "./audit"
 import type { ApiContext } from "./context"
@@ -619,6 +619,10 @@ export async function revealSessionScreenPassword(
       message: "You no longer have access to this device.",
     })
   }
+
+  // Opening the screen doesn't include reading its password. Without that
+  // permission the app asks the person to type it.
+  if (!canRevealCredentials(actor, rowDevice(row))) return { password: null }
 
   const [saved] = await ctx.db
     .select({

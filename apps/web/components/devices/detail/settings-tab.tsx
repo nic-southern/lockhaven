@@ -41,6 +41,7 @@ export function SettingsTab({ device }: { device: DeviceDetail }) {
   const { can, isPlatformAdmin } = usePermissions()
   const canUpdate = can("device:update")
   const canRevoke = can("device:revoke_vpn")
+  const canMove = can("site:admin")
   const canDelete = can("device:delete")
   const canEnroll = can("device:enroll")
   const tunnelOnly = isTunnelOnlyDevice(device)
@@ -258,6 +259,7 @@ export function SettingsTab({ device }: { device: DeviceDetail }) {
                 id="device-site"
                 value={siteId}
                 onValueChange={setSiteId}
+                disabled={!canMove}
                 emptyLabel="No site"
                 options={(sitesQuery.data ?? []).map((site) => ({
                   value: site.id,
@@ -395,7 +397,7 @@ export function SettingsTab({ device }: { device: DeviceDetail }) {
         </SectionCard>
       ) : null}
 
-      {canUpdate && device.vpnIdentity ? (
+      {canMove && device.vpnIdentity ? (
         <SectionCard
           title="Route policy"
           description="Which private networks this device can reach through the tunnel."

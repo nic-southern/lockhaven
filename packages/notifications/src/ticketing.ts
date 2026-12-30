@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import type { NotificationDeliveryEvent } from "@nms/shared"
 
+import { postOutbound } from "./outbound"
 import { webhookHeaders } from "./signature"
 
 /** Events the tickets ingest accepts on POST /ingest/lockhaven. */
@@ -150,13 +151,12 @@ export async function postSignedJson(input: {
 }): Promise<IngestAck> {
   const body = JSON.stringify(input.payload)
   const signed = webhookHeaders(input.secret, body, input.now)
-  const response = await fetch(input.url, {
-    method: "POST",
+  const response = await postOutbound({
+    url: input.url,
     headers: signed.headers,
     body,
-    signal: AbortSignal.timeout(15_000),
   })
-  const preview = await response.text()
+  const preview = response.text
   if (!response.ok) {
     throw new Error(
       `HTTP ${response.status}${preview ? `: ${preview.slice(0, 500)}` : ""}`

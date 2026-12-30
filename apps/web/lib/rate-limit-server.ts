@@ -22,6 +22,7 @@ export const rateLimitPolicies = {
   joinStatusPerAddress: { capacity: 120, refillPerSecond: 2 },
   checkInPerDevice: { capacity: 12, refillPerSecond: 6 / 60 },
   checkInPerAddress: { capacity: 240, refillPerSecond: 120 / 60 },
+  failureRecordPerAddress: { capacity: 10, refillPerSecond: 1 / 60 },
   signInPerAddress: { capacity: 10, refillPerSecond: 5 / 60 },
   twoFactorPerAddress: { capacity: 8, refillPerSecond: 4 / 60 },
   apiKeyAuthPerAddress: { capacity: 30, refillPerSecond: 15 / 60 },
@@ -59,6 +60,24 @@ export function getRateLimiter(): RateLimiter {
 /** Address key for a request, falling back to a shared bucket when unknown. */
 export function addressKey(headers: Headers) {
   return requestInfoFromHeaders(headers).ipAddress ?? "unknown"
+}
+
+/**
+ * Refused requests from the open internet go in the activity log, but anyone
+ * can send them. A burst from one address is recorded, then one a minute, so
+ * the log can't be flooded. `subject` keeps known devices behind one address
+ * apart.
+ */
+export async function shouldRecordFailure(
+  scope: string,
+  headers: Headers,
+  subject = "unknown"
+) {
+  const decision = await getRateLimiter().take(
+    `failure:${scope}:${addressKey(headers)}:${subject}`,
+    rateLimitPolicies.failureRecordPerAddress
+  )
+  return decision.allowed
 }
 
 /**

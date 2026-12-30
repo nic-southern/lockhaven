@@ -21,6 +21,7 @@ import {
 } from "@nms/db"
 import { BROWSER_CONNECTION_METHOD } from "@nms/shared"
 
+import { requireActor } from "../access"
 import {
   buildOrderBy,
   likePattern,
@@ -29,6 +30,7 @@ import {
   resolveListQuery,
 } from "../list"
 import { combineConditions, deviceScopeCondition } from "../scope"
+import { canViewRecording } from "../session-recordings"
 import { permissionProcedure } from "../trpc"
 
 function parseDate(values: string[] | undefined) {
@@ -45,6 +47,7 @@ function parseDate(values: string[] | undefined) {
 export const sessionsPage = permissionProcedure("device:view")
   .input(listQuerySchema.optional())
   .query(async ({ ctx, input }) => {
+    const actor = requireActor(ctx.actor)
     const query = resolveListQuery(input, { defaultLimit: 50 })
     const scope = deviceScopeCondition(ctx.actor)
 
@@ -104,6 +107,7 @@ export const sessionsPage = permissionProcedure("device:view")
           deviceHostname: devices.hostname,
           siteName: sites.name,
           organizationId: devices.organizationId,
+          siteId: devices.siteId,
           serviceId: remoteSessions.managementServiceId,
           serviceType: managementServices.serviceType,
           servicePort: managementServices.port,
@@ -157,9 +161,15 @@ export const sessionsPage = permissionProcedure("device:view")
     ])
 
     const items = rows.map((row) => {
-      const { recordingPath, ...rest } = row
+      const { recordingPath, siteId, ...rest } = row
       const hasRecording =
         Boolean(recordingPath) &&
+        canViewRecording(actor, {
+          adminUserId: rest.actorId,
+          serviceType: rest.serviceType,
+          organizationId: rest.organizationId,
+          siteId,
+        }) &&
         rest.connectionMethod === BROWSER_CONNECTION_METHOD
       return {
         ...rest,

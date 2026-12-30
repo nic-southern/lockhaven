@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { AuditSeverity, LogExportStream } from "@nms/shared"
 
 import { encryptedSecretSchema } from "./payload"
+import { postOutbound } from "./outbound"
 import { getProductName } from "./product"
 
 /**
@@ -232,18 +233,17 @@ export async function sendOtlpLogs(input: {
   payload: ReturnType<typeof buildOtlpLogsPayload>
   timeoutMs?: number
 }): Promise<OtlpSendResult> {
-  const response = await fetch(input.url, {
-    method: "POST",
+  const response = await postOutbound({
+    url: input.url,
     headers: {
       ...input.headers,
       "content-type": "application/json",
       "user-agent": `${getProductName()}-log-export/1`,
     },
     body: JSON.stringify(input.payload),
-    signal: AbortSignal.timeout(input.timeoutMs ?? 15_000),
-    redirect: "error",
+    timeoutMs: input.timeoutMs,
   })
-  const text = await response.text().catch(() => "")
+  const { text } = response
   if (!response.ok) {
     const preview = text.slice(0, 500)
     throw new Error(`HTTP ${response.status}${preview ? `: ${preview}` : ""}`)

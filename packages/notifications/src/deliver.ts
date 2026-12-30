@@ -1,4 +1,5 @@
 import { getMailer, isMailConfigured, type Mailer } from "./mailer"
+import { postOutbound } from "./outbound"
 import {
   buildWebhookEnvelope,
   serializeWebhookBody,
@@ -170,13 +171,12 @@ async function deliverWebhook(input: {
     })
   )
   const signed = webhookHeaders(input.destination.secret, body, input.now)
-  const response = await fetch(input.destination.url, {
-    method: "POST",
+  const response = await postOutbound({
+    url: input.destination.url,
     headers: signed.headers,
     body,
-    signal: AbortSignal.timeout(15_000),
   })
-  const preview = await response.text().then((text) => text.slice(0, 500))
+  const preview = response.text.slice(0, 500)
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}${preview ? `: ${preview}` : ""}`)
   }

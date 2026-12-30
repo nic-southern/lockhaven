@@ -45,6 +45,16 @@ export function requestOrigin(headers: Headers) {
   return normalizeOrigin(`${proto}://${host}`)
 }
 
+/** Addresses this installation is configured to be reached at. */
+export function consoleOrigins() {
+  return [
+    process.env.BETTER_AUTH_URL,
+    process.env.NEXTAUTH_URL,
+    process.env.APP_BASE_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+  ].filter((value): value is string => Boolean(value))
+}
+
 /**
  * Same-origin guard for cookie-authenticated, state-changing requests.
  * Browsers always attach `Origin` (and usually `Sec-Fetch-Site`) to POSTs,

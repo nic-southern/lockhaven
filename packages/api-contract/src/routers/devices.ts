@@ -53,7 +53,11 @@ import {
   normalizeVpnIpv4,
 } from "@nms/vpn"
 
-import { assertAuthorized } from "../access"
+import {
+  assertAuthorized,
+  assertCanChangeDevicePlacement,
+  canChangeDevicePlacement,
+} from "../access"
 import { syncLinkedAssetSite, syncLinkedAssetSites } from "../asset-link"
 import { writeAuditEvent } from "../audit"
 import {
@@ -1177,6 +1181,10 @@ export const devicesRouter = createTRPCRouter({
         )
       }
 
+      if (input.siteId !== undefined && input.siteId !== existing.siteId) {
+        assertCanChangeDevicePlacement(ctx.actor, existing)
+      }
+
       const patch: Partial<typeof devices.$inferInsert> = {}
       if (input.displayName !== undefined) patch.displayName = input.displayName
       if (input.hostname !== undefined) patch.hostname = input.hostname
@@ -1329,6 +1337,12 @@ export const devicesRouter = createTRPCRouter({
         organizationId: device.organizationId,
         siteId: device.siteId,
       })
+
+      assertCanChangeDevicePlacement(
+        ctx.actor,
+        device,
+        "Only an administrator can change a device's route policy."
+      )
 
       if (input.routePolicyId !== null) {
         await assertRoutePolicyUsable(
@@ -1516,8 +1530,13 @@ export const devicesRouter = createTRPCRouter({
         .from(devices)
         .where(inArray(devices.id, input.ids))
 
-      const allowed = targets.filter((device) =>
-        canActOn(ctx.actor, permission, device)
+      const changesPlacement =
+        input.action === "assign_site" || input.action === "assign_route_policy"
+
+      const allowed = targets.filter(
+        (device) =>
+          canActOn(ctx.actor, permission, device) &&
+          (!changesPlacement || canChangeDevicePlacement(ctx.actor, device))
       )
       const skipped = input.ids.length - allowed.length
       if (allowed.length === 0) {
@@ -1776,6 +1795,16 @@ export const devicesRouter = createTRPCRouter({
             continue
           }
           siteId = site.id
+        }
+        if (
+          siteId !== device.siteId &&
+          !canChangeDevicePlacement(ctx.actor, device)
+        ) {
+          errors.push({
+            row: row.row,
+            message: "Only an administrator can move a device to another site.",
+          })
+          continue
         }
 
         let assetId = device.assetId

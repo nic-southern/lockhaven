@@ -24,6 +24,7 @@ import {
   actorOrganizationIds,
   actorSiteIds,
   assertAuthorized,
+  canRevealCredentials,
   isPlatformAdministrator,
   manageableOrganizationIds,
 } from "./access"
@@ -2915,7 +2916,9 @@ export const appRouter = createTRPCRouter({
             .returning()
 
           const launchTicket =
-            service.serviceType === "vnc" && password
+            service.serviceType === "vnc" &&
+            password &&
+            canRevealCredentials(actor, device)
               ? await issueLaunchTicket(
                   {
                     userId: actor.id,

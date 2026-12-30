@@ -245,15 +245,21 @@ export default function ApprovalsPage() {
               >
                 Decline
               </Button>
-              <Button
-                size="sm"
-                disabled={decide.isPending}
-                onClick={() =>
-                  decide.mutate({ id: row.original.id, decision: "approved" })
-                }
-              >
-                Approve
-              </Button>
+              {row.original.canApprove ? (
+                <Button
+                  size="sm"
+                  disabled={decide.isPending}
+                  onClick={() =>
+                    decide.mutate({ id: row.original.id, decision: "approved" })
+                  }
+                >
+                  Approve
+                </Button>
+              ) : (
+                <span className="self-center text-xs text-muted-foreground">
+                  Needs someone else
+                </span>
+              )}
             </div>
           ) : (
             <Badge variant="outline">{row.original.status}</Badge>

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { createServer, type IncomingHttpHeaders } from "node:http"
+import type { AddressInfo } from "node:net"
 import test from "node:test"
 
 import {
@@ -139,6 +141,35 @@ test("does not overwrite names already on the alert", () => {
   assert.equal(merged.assetTag, "SW-1")
 })
 
+async function withReceiver(
+  answer: { status: number; body: string },
+  run: (
+    url: string,
+    received: { headers: IncomingHttpHeaders; body: string }[]
+  ) => Promise<void>
+) {
+  const received: { headers: IncomingHttpHeaders; body: string }[] = []
+  const server = createServer((request, response) => {
+    let body = ""
+    request.on("data", (chunk) => (body += chunk))
+    request.on("end", () => {
+      received.push({ headers: request.headers, body })
+      response.writeHead(answer.status).end(answer.body)
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const { port } = server.address() as AddressInfo
+  const previous = process.env.OUTBOUND_ALLOWED_HOSTS
+  process.env.OUTBOUND_ALLOWED_HOSTS = "127.0.0.1"
+  try {
+    await run(`http://127.0.0.1:${port}/ingest/session`, received)
+  } finally {
+    if (previous === undefined) delete process.env.OUTBOUND_ALLOWED_HOSTS
+    else process.env.OUTBOUND_ALLOWED_HOSTS = previous
+    server.close()
+  }
+}
+
 test("posts a signed JSON body the ingest HMAC can verify", async () => {
   const secret = "channel-secret-value"
   const now = new Date("2026-09-17T12:00:00.000Z")
@@ -147,65 +178,38 @@ test("posts a signed JSON body the ingest HMAC can verify", async () => {
     technicianEmail: "jordan@example.com",
     deviceName: "office-01",
   }
-  const original = globalThis.fetch
-  let captured: { url: string; headers: Headers; body: string } | null = null
-  globalThis.fetch = (async (url, init) => {
-    captured = {
-      url: String(url),
-      headers: new Headers(init?.headers),
-      body: String(init?.body),
+  await withReceiver(
+    { status: 200, body: JSON.stringify({ ok: true, created: true }) },
+    async (url, received) => {
+      const result = await postSignedJson({ url, secret, payload, now })
+      assert.equal(result.created, true)
+      assert.equal(received.length, 1)
+      const [{ headers, body }] = received
+      assert.equal(
+        verifyWebhookSignature({
+          secret,
+          timestamp: String(headers["x-lockhaven-timestamp"]),
+          body,
+          signature: String(headers["x-lockhaven-signature"]),
+          now,
+        }),
+        true
+      )
+      assert.deepEqual(JSON.parse(body), payload)
     }
-    return new Response(JSON.stringify({ ok: true, created: true }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    })
-  }) as typeof fetch
-
-  try {
-    const result = await postSignedJson({
-      url: "https://pm.example.com/ingest/session",
-      secret,
-      payload,
-      now,
-    })
-    assert.equal(result.created, true)
-    assert.ok(captured)
-    assert.equal(captured.url, "https://pm.example.com/ingest/session")
-    const timestamp = captured.headers.get("X-Lockhaven-Timestamp")
-    const signature = captured.headers.get("X-Lockhaven-Signature")
-    assert.ok(timestamp)
-    assert.ok(signature)
-    assert.equal(
-      verifyWebhookSignature({
-        secret,
-        timestamp,
-        body: captured.body,
-        signature,
-        now,
-      }),
-      true
-    )
-    assert.deepEqual(JSON.parse(captured.body), payload)
-  } finally {
-    globalThis.fetch = original
-  }
+  )
 })
 
 test("failed ingest responses throw without swallowing the status", async () => {
-  const original = globalThis.fetch
-  globalThis.fetch = (async () =>
-    new Response("unauthorized", { status: 401 })) as typeof fetch
-  try {
+  await withReceiver({ status: 401, body: "unauthorized" }, async (url) => {
     await assert.rejects(
       () =>
         postSignedJson({
-          url: "https://pm.example.com/ingest/session",
+          url,
           secret: "channel-secret-value",
           payload: { technicianName: "A", technicianEmail: "a@example.com" },
         }),
       /HTTP 401/
     )
-  } finally {
-    globalThis.fetch = original
-  }
+  })
 })
