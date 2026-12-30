@@ -205,7 +205,9 @@ func (c *console) stream(w http.ResponseWriter, r *http.Request) {
 		list, _ := json.Marshal(object{"requests": c.waiting()})
 		if string(list) != last || time.Since(sent) > 55*time.Second {
 			last, sent = string(list), time.Now()
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", list)
+			_, _ = w.Write([]byte("data: "))
+			_, _ = w.Write(list)
+			_, _ = w.Write([]byte("\n\n"))
 			_ = http.NewResponseController(w).Flush()
 		}
 		time.Sleep(200 * time.Millisecond)
