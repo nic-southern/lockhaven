@@ -90,6 +90,8 @@ app keeps its own connection to your Console instead:
   the app, and you sign in there first.
 - **Approve** on the notification asks for your screen lock. Before Android 12
   it is only in the app.
+- A locked phone shows the device and the reason too, unless you hide sensitive
+  notifications in its settings.
 - The Console lists your phones under **Connected apps** and can remove one.
 
 Install it from the [releases page](https://github.com/nic-southern/lockhaven/releases):

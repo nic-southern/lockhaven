@@ -46,7 +46,7 @@ class RequestNotes(private val context: Context) {
                 .setStyle(Notification.BigTextStyle().bigText(text))
                 .setCategory(Notification.CATEGORY_CALL)
                 .setTimeoutAfter(left)
-                // Device names and reasons stay off the lock screen.
+                // For phones that hide private notifications while locked.
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(builder(ASKED, "Something needs your approval", "").build())
         if (signedIn) {
