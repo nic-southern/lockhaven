@@ -4,6 +4,7 @@ import "package:flutter/services.dart";
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/core.dart";
 import "package:lockhaven_app/phone_updates.dart";
+import "package:lockhaven_app/requests.dart";
 import "package:lockhaven_app/session.dart";
 
 /// What only Android offers: its keystore, links, and staying connected while
@@ -35,8 +36,12 @@ abstract final class Phone {
           await state.endAll();
         case "update.refused":
           updates.refused(call.arguments as String);
+        case "requests":
+          // A notification was tapped; the requests are on the device list.
+          state.show(null);
       }
     });
+    state.requests.alerts = const _PhoneAlerts();
     state.addListener(() => _follow(state));
     final link = await _channel.invokeMethod<String>("firstLink");
     if (link != null) state.openUri(link);
@@ -73,4 +78,26 @@ abstract final class Phone {
       // The app works without it, until Android stops it in the background.
     }
   }
+}
+
+/// Hands waiting for requests to a service that runs without the app.
+class _PhoneAlerts implements RequestAlerts {
+  const _PhoneAlerts();
+
+  @override
+  Future<void> start({
+    required String hub,
+    required String token,
+    required DateTime signedInUntil,
+    required bool ask,
+  }) =>
+      Phone._tell("requests.start", {
+        "hub": hub,
+        "token": token,
+        "until": signedInUntil.millisecondsSinceEpoch,
+        "ask": ask,
+      });
+
+  @override
+  Future<void> stop() => Phone._tell("requests.stop", null);
 }

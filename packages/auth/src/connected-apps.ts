@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm"
 
 import {
+  approvalListeners,
   oauthAccessToken,
   oauthClient,
   oauthConsent,
@@ -85,9 +86,17 @@ export async function appConnectionIsLive(input: {
   )
 }
 
-/** Cuts off one app, or every app a person connected. */
+/**
+ * Cuts off one app, or every app a person connected. The latter also ends
+ * approval notifications on their phones, which outlive a sign-in too.
+ */
 export async function disconnectApps(userId: string, clientId?: string) {
   return db.transaction(async (tx) => {
+    if (!clientId) {
+      await tx
+        .delete(approvalListeners)
+        .where(eq(approvalListeners.userId, userId))
+    }
     await tx
       .delete(oauthAccessToken)
       .where(

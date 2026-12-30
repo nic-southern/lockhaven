@@ -44,6 +44,37 @@ class HubSession {
   final List<({String id, String name, String address, int port})> devices;
 }
 
+/// Something that waits for the person's answer.
+class WaitingRequest {
+  const WaitingRequest({
+    required this.id,
+    required this.own,
+    required this.title,
+    required this.detail,
+    required this.reason,
+    required this.expiresAt,
+  });
+
+  factory WaitingRequest.fromJson(Map<String, dynamic> json) => WaitingRequest(
+        id: json["id"] as String,
+        own: json["type"] == "session",
+        title: json["title"] as String,
+        detail: json["detail"] as String? ?? "",
+        reason: json["reason"] as String? ?? "",
+        expiresAt: DateTime.parse(json["expiresAt"] as String),
+      );
+
+  final String id;
+
+  /// Whether Claude asked it for this person. Otherwise somebody else wants
+  /// to open a session at a site that approves each one.
+  final bool own;
+  final String title;
+  final String detail;
+  final String reason;
+  final DateTime expiresAt;
+}
+
 class HubException implements Exception {
   HubException(this.message, {this.status});
 
@@ -350,6 +381,53 @@ class Hub {
     });
     return data["password"] as String?;
   }
+
+  /// The list of requests, now and each time it changes. The Console repeats
+  /// it about once a minute, so silence means the connection is gone.
+  Stream<List<WaitingRequest>> requests() async* {
+    final ask = http.Request("GET", Uri.parse("${login.hub}/api/app/requests"))
+      ..headers.addAll(_headers)
+      ..headers["Accept"] = "text/event-stream";
+    final response = await _http.send(ask).timeout(_timeout);
+    if (response.statusCode != 200) {
+      throw HubException("No requests", status: response.statusCode);
+    }
+    final lines = response.stream
+        .timeout(const Duration(seconds: 150))
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    await for (final line in lines) {
+      if (!line.startsWith("data: ")) continue;
+      final body = _object(line.substring(6));
+      if (body == null) continue;
+      yield [
+        for (final row in body["requests"] as List<dynamic>)
+          WaitingRequest.fromJson(row as Map<String, dynamic>),
+      ];
+    }
+  }
+
+  Future<void> answer(WaitingRequest request, {required bool yes}) => _write(
+        request.own ? "sessionApprovals.decide" : "accessRequests.decide",
+        {"id": request.id, "decision": yes ? "approved" : "denied"},
+      );
+
+  /// Lets a phone hear about requests after the sign-in has run out. The
+  /// token can't do anything else.
+  Future<({String id, String token})> addPhone(String label) async {
+    final data = await _write("sessionApprovals.addPhone", {"label": label});
+    return (id: data["id"] as String, token: data["token"] as String);
+  }
+
+  Future<List<String>> phones() async {
+    final data = await _read("sessionApprovals.settings");
+    return [
+      for (final row in data["phones"] as List<dynamic>) row["id"] as String,
+    ];
+  }
+
+  Future<void> removePhone(String id) =>
+      _write("sessionApprovals.removePhone", {"id": id});
 
   Future<void> signOut() => _reach(
         () => _http.post(

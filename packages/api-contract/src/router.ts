@@ -36,6 +36,7 @@ import {
   startLaunchAccessSession,
 } from "./access-sessions"
 import { accessSessionsRouter } from "./routers/access-sessions"
+import { sessionApprovalsRouter } from "./routers/session-approvals"
 import { auditRouter } from "./routers/activity"
 import { alertsRouter } from "./routers/alerts"
 import { apiKeysRouter } from "./routers/api-keys"
@@ -2640,6 +2641,7 @@ export const appRouter = createTRPCRouter({
   }),
   audit: auditRouter,
   accessSessions: accessSessionsRouter,
+  sessionApprovals: sessionApprovalsRouter,
   sessions: createTRPCRouter({
     page: sessionsPage,
     terminate: sessionsTerminate,

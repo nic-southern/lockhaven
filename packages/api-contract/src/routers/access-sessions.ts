@@ -187,7 +187,9 @@ export const accessSessionsRouter = createTRPCRouter({
     ),
   extend: permissionProcedure("device:view")
     .input(groupInput.extend({ minutes: z.number().int().positive() }))
-    .mutation(({ ctx, input }) => extendAccessSession(ctx, input)),
+    .mutation(({ ctx, input }) =>
+      extendAccessSession(ctx, { ...input, source: "console" })
+    ),
   end: permissionProcedure("device:view")
     .input(groupInput)
     .mutation(({ ctx, input }) => endAccessSession(ctx, input)),

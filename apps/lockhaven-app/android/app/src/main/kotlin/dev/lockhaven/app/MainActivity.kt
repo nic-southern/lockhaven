@@ -1,11 +1,14 @@
 package dev.lockhaven.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -16,6 +19,9 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     companion object {
+        private const val ASK_SESSION = 1
+        private const val ASK_REQUESTS = 2
+
         // Outlives the window, because open connections live in it.
         private var engine: FlutterEngine? = null
         private var channel: MethodChannel? = null
@@ -67,6 +73,11 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun follow(intent: Intent) {
+        if (intent.action == RequestNotes.OPEN) {
+            // A cold start shows the requests anyway.
+            if (listening) channel?.invokeMethod("requests", null)
+            return
+        }
         // "signed-in" only brings the app back to the front.
         val link = intent.data?.takeIf { it.host == "connect" }?.toString() ?: return
         if (listening) channel?.invokeMethod("link", link) else firstLink = link
@@ -98,6 +109,21 @@ class MainActivity : FlutterActivity() {
                 }
                 "keep" -> {
                     keep(call.argument("text"))
+                    result.success(null)
+                }
+                "requests.start" -> {
+                    RequestsService.start(
+                        this,
+                        call.argument("hub")!!,
+                        call.argument("token")!!,
+                        call.argument<Number>("until")!!.toLong(),
+                    )
+                    // One question after the other.
+                    if (call.argument<Boolean>("ask") == true && !allowNotifications(ASK_REQUESTS)) allowBackground()
+                    result.success(null)
+                }
+                "requests.stop" -> {
+                    RequestsService.stop(this)
                     result.success(null)
                 }
                 "awake" -> {
@@ -133,12 +159,39 @@ class MainActivity : FlutterActivity() {
             return
         }
         kept = true
+        allowNotifications(ASK_SESSION)
+        startForegroundService(service.putExtra("text", text))
+    }
+
+    /** Returns whether Android is asking the person now. */
+    private fun allowNotifications(code: Int): Boolean {
         val permission = Manifest.permission.POST_NOTIFICATIONS
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(permission), 1)
+            requestPermissions(arrayOf(permission), code)
+            return true
         }
-        startForegroundService(service.putExtra("text", text))
+        return false
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ASK_REQUESTS) allowBackground()
+    }
+
+    /**
+     * Without the battery exception, a phone that lies still cuts off the
+     * connection that requests arrive on.
+     */
+    @SuppressLint("BatteryLife")
+    private fun allowBackground() {
+        if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        val page = Uri.parse("package:$packageName")
+        startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, page))
     }
 }

@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- Waiting for approval requests, also while the phone sleeps and after
+         it restarts. Only used once the person turns that on. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application
         android:label="Keyonloan"
         android:name="${applicationName}"
@@ -52,6 +57,30 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the SSH and VNC sessions that the person opened connected"/>
         </service>
+        <!-- In a process of its own, so that swiping the app away, which ends
+             its sessions, leaves this running. -->
+        <service
+            android:name=".RequestsService"
+            android:exported="false"
+            android:process=":requests"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Waits for requests that the person has to approve within minutes"/>
+        </service>
+        <receiver
+            android:name=".RequestsStarter"
+            android:exported="false"
+            android:process=":requests">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <!-- In the app's own process, where the sign-in is. -->
+        <receiver
+            android:name=".AnswerReceiver"
+            android:exported="false"/>
         <!-- Used by the Flutter tool to generate GeneratedPluginRegistrant.java. -->
         <meta-data
             android:name="flutterEmbedding"

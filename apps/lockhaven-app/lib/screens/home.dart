@@ -4,6 +4,7 @@ import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/screens/devices.dart";
 import "package:lockhaven_app/screens/open_dialog.dart";
 import "package:lockhaven_app/screens/other_session.dart";
+import "package:lockhaven_app/screens/requests.dart";
 import "package:lockhaven_app/screens/session.dart";
 import "package:lockhaven_app/screens/update_note.dart";
 import "package:lockhaven_app/theme.dart";
@@ -177,6 +178,7 @@ class _Sidebar extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final quiet = text.bodySmall?.copyWith(color: colors.onSurfaceVariant);
     final login = state.login;
+    final waiting = state.requests.waiting(state.now).length;
     return ColoredBox(
       color: colors.surfaceContainer,
       child: Padding(
@@ -203,6 +205,19 @@ class _Sidebar extends StatelessWidget {
                 ),
               ),
             ),
+            // Requests are on the device list, which an open session covers.
+            if (state.shown != null && waiting > 0)
+              _Item(
+                picked: false,
+                onTap: () => _show(context, null),
+                child: Text(
+                  "$waiting waiting for you",
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: colors.primary,
+                  ),
+                ),
+              ),
             Expanded(
               child: ListView(
                 children: [
@@ -245,6 +260,7 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: UpdateNote(state),
             ),
+            AlertsSwitch(state),
             if (state.keyringMissing)
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),

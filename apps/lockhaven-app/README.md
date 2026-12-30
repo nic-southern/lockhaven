@@ -43,6 +43,14 @@ for one when none is saved or it doesn't work. The Console gives it only to the
 person whose VNC session is running, and records that in the audit log. The app
 keeps it in memory and never writes it down.
 
+### Approve requests
+
+The app shows what waits for your answer: sessions that Claude asked for, if you
+[approve those yourself](../../docs/connected-apps.md#approve-each-session), and
+requests from other people at sites that approve each session. On Linux you
+also get a desktop notification while the app is open. On a phone you can get
+notifications all the time, see below.
+
 ### As a Flatpak
 
 A Flatpak checks for a new version every half hour while it is open and
@@ -68,6 +76,21 @@ ends your sessions.
 - There are no SSH agents on a phone, so SSH needs a device with certificate
   logins or a password.
 - The sign-in is encrypted with a key from the phone's own key store.
+
+Approval notifications are off until you turn them on in the app. They don't
+use Google's push service or another app, so they also work on GrapheneOS. The
+app keeps its own connection to your Console instead:
+
+- Android shows a small permanent notification for it, and it uses some battery.
+  You can hide that one in the phone's settings.
+- Android asks whether the app may run in the background without limits. Without
+  that, a phone that lies still gets requests late or not at all.
+- The connection can only read what is waiting for you. Approving also needs
+  your sign-in, which lasts 12 hours. After that a tap on the notification opens
+  the app, and you sign in there first.
+- **Approve** on the notification asks for your screen lock. Before Android 12
+  it is only in the app.
+- The Console lists your phones under **Connected apps** and can remove one.
 
 Install it from the [releases page](https://github.com/nic-southern/lockhaven/releases):
 open the `.apk` on the phone. The app looks for a newer version every six hours
@@ -181,6 +204,8 @@ sign in to `http://127.0.0.1:3900`. It lets anybody in, so keep it local.
 cd apps/lockhaven-app/core
 go run ./cmd/lab -ssh 127.0.0.1:22 -vnc 127.0.0.1:5900
 ```
+
+`curl http://127.0.0.1:3900/lab/ask` adds a request that waits for approval.
 
 ## Test
 

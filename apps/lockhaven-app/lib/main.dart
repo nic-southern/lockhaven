@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 import "dart:ui";
 
@@ -28,9 +29,27 @@ Future<void> main(List<String> arguments) async {
     await Phone.attach(state, updates);
   }
   // Links that arrive while the app is already open.
-  const MethodChannel("lockhaven/links").setMethodCallHandler((call) async {
+  const desktop = MethodChannel("lockhaven/links");
+  desktop.setMethodCallHandler((call) async {
     if (call.arguments case final String link) state.openUri(link);
   });
+  if (Platform.isLinux) {
+    state.requests
+      ..onNew = (request) {
+        unawaited(
+          desktop.invokeMethod<void>("notify", {
+            "id": request.id,
+            "title": request.title,
+            "body": [request.detail, request.reason]
+                .where((part) => part.isNotEmpty)
+                .join("\n"),
+          }),
+        );
+      }
+      ..onGone = (id) {
+        unawaited(desktop.invokeMethod<void>("withdraw", id));
+      };
+  }
   if (arguments.firstOrNull case final link?) state.openUri(link);
   runApp(LockhavenApp(state, updates));
   await state.start();

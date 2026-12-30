@@ -1,6 +1,7 @@
 import "package:lockhaven_app/app_state.dart";
 import "package:lockhaven_app/hub.dart";
 import "package:lockhaven_app/screens/open_dialog.dart";
+import "package:lockhaven_app/screens/requests.dart";
 import "package:lockhaven_app/session.dart";
 import "package:lockhaven_app/theme.dart";
 import "package:material_ui/material_ui.dart";
@@ -75,6 +76,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        RequestCards(state),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
           child: Column(

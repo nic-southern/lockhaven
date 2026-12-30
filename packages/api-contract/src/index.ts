@@ -41,7 +41,13 @@ export {
   siteOpenForTarget,
 } from "./alert-runtime"
 export * from "./context"
-export { startAccessSession } from "./access-sessions"
+export { extendAccessSession, startAccessSession } from "./access-sessions"
+export { onApprovalChange } from "./access-changes"
+export {
+  resolveApprovalListener,
+  waitForSessionApproval,
+  waitingRequests,
+} from "./session-approvals"
 export {
   issueSessionSshCertificates,
   loadSshTrust,

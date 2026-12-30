@@ -26,8 +26,32 @@ send your computer's public key and get a certificate for the session.
 | `list_sessions`       | Lists open sessions and your own tunnels                |
 | `start_session`       | Opens SSH, VNC or RDP to a device, or SSH to several    |
 | `extend_session`      | Keeps your own session open longer, up to its limit     |
+| `check_request`       | Tells whether you approved a session                    |
 | `end_session`         | Closes a session and cuts off what is connected through |
 | `get_ssh_certificate` | Makes an SSH certificate for your open session          |
+
+## Approve each session
+
+Turn on **Approve each session** in your account, under **Connected
+apps**, and nothing opens until you say so. The app gets no address or port
+before that.
+
+A request names the devices, the reason and the length. You answer it in the
+Console or in the [Keyonloan app](../apps/lockhaven-app/README.md), which can
+also notify your phone.
+
+- An app can't approve its own request. `check_request` only tells it how you
+  answered.
+- A request expires after five minutes. The session's time starts when you
+  approve it.
+- Making a session longer needs approval too. Ending one doesn't.
+- At most three requests wait at a time.
+- If a site approves each session, that approval comes first.
+
+Each person sets this for themselves, and it is off at first. It covers sessions
+that connected apps start, not ones you start yourself. An app that can control a
+browser where you are signed in to the Console could press **Approve** there, so
+don't give it that browser.
 
 ## Limits
 

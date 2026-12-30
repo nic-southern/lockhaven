@@ -5,6 +5,7 @@ import { BlocksIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog"
+import { AppSessionApproval } from "@/components/auth/app-session-approval"
 import { SectionCard } from "@/components/dashboard/section-card"
 import { Button } from "@/components/ui/button"
 import { formatRelativeTime } from "@/lib/dashboard"
@@ -59,6 +60,7 @@ export function ConnectedAppsCard() {
             Copy
           </Button>
         </div>
+        <AppSessionApproval />
         {query.isError ? (
           <p className="text-sm text-destructive">
             We couldn&apos;t load your connected apps.
