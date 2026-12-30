@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 
-import { and, ne } from "drizzle-orm"
+import { and, ne, sql } from "drizzle-orm"
 
 import {
   adminVpnProfiles,
@@ -54,6 +54,7 @@ import {
   addressKey,
   enforceRateLimit,
   rateLimitPolicies,
+  shouldRecordFailure,
 } from "@/lib/rate-limit-server"
 
 const env = {
@@ -360,7 +361,7 @@ async function recordTokenUse(
 ) {
   await tx
     .update(enrollmentTokens)
-    .set({ uses: token.uses + 1 })
+    .set({ uses: sql`${enrollmentTokens.uses} + 1` })
     .where(eq(enrollmentTokens.id, token.id))
   if (token.joinRequestId) {
     await tx
@@ -375,6 +376,7 @@ async function recordEnrollmentFailure(
   rejection: EnrollmentRejection,
   extra: Record<string, unknown> = {}
 ) {
+  if (!(await shouldRecordFailure("enroll", request.headers))) return
   const info = requestInfoFromHeaders(request.headers)
   await db.insert(auditEvents).values({
     organizationId: rejection.organizationId ?? null,
@@ -445,10 +447,12 @@ export async function POST(request: Request) {
   let rejection: EnrollmentRejection | null = null
 
   const result = await db.transaction(async (tx: TransactionClient) => {
+    // Locked until the use is counted, so two devices can't share the last one.
     const [token] = await tx
       .select()
       .from(enrollmentTokens)
       .where(eq(enrollmentTokens.tokenHash, tokenHash))
+      .for("update")
 
     if (!token) {
       rejection = { reason: "token_not_found" }

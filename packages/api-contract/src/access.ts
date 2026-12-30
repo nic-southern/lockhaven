@@ -136,6 +136,61 @@ export function canApproveAccess(
   }).allowed
 }
 
+/** Whether the person may be handed a device's saved password. */
+export function canRevealCredentials(
+  actor: ActorPrincipal,
+  device: { organizationId: string; siteId: string | null }
+) {
+  return authorize(actor, "credential:reveal", {
+    kind: "device",
+    organizationId: device.organizationId,
+    siteId: device.siteId,
+  }).allowed
+}
+
+/**
+ * Site decides who can reach a device and which approval rules apply to it,
+ * and the route policy decides what it can reach. Both are administrators'
+ * calls, not part of everyday device upkeep.
+ */
+export function canChangeDevicePlacement(
+  actor: ActorPrincipal | null,
+  device: { organizationId: string; siteId: string | null }
+) {
+  if (!actor) return false
+  return authorize(actor, "site:admin", {
+    kind: "device",
+    organizationId: device.organizationId,
+    siteId: device.siteId,
+  }).allowed
+}
+
+export function assertCanChangeDevicePlacement(
+  actor: ActorPrincipal | null,
+  device: { organizationId: string; siteId: string | null },
+  message = "Only an administrator can move a device to another site."
+) {
+  if (!canChangeDevicePlacement(actor, device)) {
+    throw new TRPCError({ code: "FORBIDDEN", message })
+  }
+}
+
+/**
+ * Nobody approves their own request. The platform owner is the exception, so
+ * a workspace with a single administrator can still get to its devices.
+ */
+export function canDecideRequestFrom(
+  actor: ActorPrincipal,
+  requestedByUserId: string | null,
+  decision: "approved" | "denied"
+) {
+  return (
+    decision === "denied" ||
+    requestedByUserId !== actor.id ||
+    actor.platformRole === "owner"
+  )
+}
+
 export function canApprovePlaybook(
   actor: ActorPrincipal,
   organizationId: string,

@@ -1,6 +1,6 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, gt, isNull } from "drizzle-orm"
 
 import {
   SESSION_MAX_AGE_SECONDS,
@@ -72,28 +72,34 @@ export async function exchangeFieldHandoff(input: {
     return { ok: false as const, error: "missing_code" as const }
   }
 
+  // Claimed in one step, so a code sent twice at once still works only once.
   const codeHash = hashFieldHandoffCode(code)
+  const now = new Date()
   const [handoff] = await db
-    .select()
-    .from(fieldAuthHandoffs)
-    .where(eq(fieldAuthHandoffs.codeHash, codeHash))
+    .update(fieldAuthHandoffs)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        eq(fieldAuthHandoffs.codeHash, codeHash),
+        isNull(fieldAuthHandoffs.consumedAt),
+        gt(fieldAuthHandoffs.expiresAt, now)
+      )
+    )
+    .returning()
 
   if (!handoff) {
-    return { ok: false as const, error: "invalid_code" as const }
-  }
-
-  if (handoff.consumedAt) {
-    return { ok: false as const, error: "code_used" as const }
-  }
-
-  if (handoff.expiresAt.getTime() <= Date.now()) {
-    return { ok: false as const, error: "code_expired" as const }
-  }
-
-  const expected = Buffer.from(handoff.codeHash, "hex")
-  const actual = Buffer.from(codeHash, "hex")
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    return { ok: false as const, error: "invalid_code" as const }
+    const [known] = await db
+      .select({ consumedAt: fieldAuthHandoffs.consumedAt })
+      .from(fieldAuthHandoffs)
+      .where(eq(fieldAuthHandoffs.codeHash, codeHash))
+    return {
+      ok: false as const,
+      error: !known
+        ? ("invalid_code" as const)
+        : known.consumedAt
+          ? ("code_used" as const)
+          : ("code_expired" as const),
+    }
   }
 
   const [account] = await db
@@ -105,7 +111,6 @@ export async function exchangeFieldHandoff(input: {
     return { ok: false as const, error: "user_inactive" as const }
   }
 
-  const now = new Date()
   const token = generateSessionToken()
   const sessionId = generateSessionId()
   const expiresAt = new Date(now.getTime() + SESSION_MAX_AGE_SECONDS * 1000)
@@ -121,16 +126,6 @@ export async function exchangeFieldHandoff(input: {
     createdAt: now,
     updatedAt: now,
   })
-
-  await db
-    .update(fieldAuthHandoffs)
-    .set({ consumedAt: now })
-    .where(
-      and(
-        eq(fieldAuthHandoffs.id, handoff.id),
-        isNull(fieldAuthHandoffs.consumedAt)
-      )
-    )
 
   await recordAuthEvent({
     eventType: "field_session_issued",

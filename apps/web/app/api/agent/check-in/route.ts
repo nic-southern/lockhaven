@@ -51,6 +51,7 @@ import {
   addressKey,
   enforceRateLimit,
   rateLimitPolicies,
+  shouldRecordFailure,
 } from "@/lib/rate-limit-server"
 
 /** How long an administrator's permission to rename stays usable. */
@@ -82,6 +83,11 @@ async function recordCheckInFailure(
     details?: Record<string, unknown>
   }
 ) {
+  if (
+    !(await shouldRecordFailure("check-in", request.headers, args.device?.id))
+  ) {
+    return
+  }
   const info = requestInfoFromHeaders(request.headers)
   await db.insert(auditEvents).values({
     organizationId: args.device?.organizationId ?? null,
@@ -199,12 +205,6 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data
-  const deviceLimited = await enforceRateLimit(
-    `check-in:device:${input.device_id}`,
-    rateLimitPolicies.checkInPerDevice
-  )
-  if (deviceLimited) return deviceLimited
-
   const [device] = await db
     .select()
     .from(devices)
@@ -237,6 +237,28 @@ export async function POST(request: Request) {
     return Response.json({ error: "Unauthorized" }, { status: 401 })
   }
 
+  // Counted only once the secret matches, so nobody else can use up a
+  // device's allowance.
+  const deviceLimited = await enforceRateLimit(
+    `check-in:device:${device.id}`,
+    rateLimitPolicies.checkInPerDevice
+  )
+  if (deviceLimited) return deviceLimited
+
+  const [identity] = await db
+    .select()
+    .from(vpnIdentities)
+    .where(eq(vpnIdentities.deviceId, device.id))
+
+  // A revoked device gets no settings or commands, and checking in doesn't
+  // put it back in service.
+  if (device.status === "revoked" || identity?.revokedAt) {
+    return Response.json(
+      { error: "This device's access was revoked.", code: "revoked" },
+      { status: 403 }
+    )
+  }
+
   const now = new Date()
 
   // A device that suddenly reports a different name is either renamed on
@@ -266,11 +288,6 @@ export async function POST(request: Request) {
       { status: 409 }
     )
   }
-
-  const [identity] = await db
-    .select()
-    .from(vpnIdentities)
-    .where(eq(vpnIdentities.deviceId, device.id))
 
   const serviceReachable = input.services.some((service) => service.listening)
   const status = input.vpn.interface_up

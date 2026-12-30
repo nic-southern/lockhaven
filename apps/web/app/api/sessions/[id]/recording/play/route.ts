@@ -1,16 +1,14 @@
-import { eq } from "drizzle-orm"
 import { type NextRequest, NextResponse } from "next/server"
 
 import { auth } from "@/auth"
-import { authorize } from "@nms/auth"
 import { resolveAdminPrincipalByEmail } from "@nms/auth/server"
-import { devices, remoteSessions } from "@nms/db"
-import { db } from "@nms/db/client"
 import { getRemoteAccessProvider } from "@nms/api-contract"
 import {
   BROWSER_CONNECTION_METHOD,
   buildSessionHistoryPlayerUrl, // pragma: allowlist secret
 } from "@nms/shared"
+
+import { loadRecordedSession } from "@/lib/session-recording-access"
 
 function getAppBaseUrl() {
   return (
@@ -44,33 +42,11 @@ export async function GET(
   }
 
   const { id } = await context.params
-  const [row] = await db
-    .select({
-      session: remoteSessions,
-      organizationId: devices.organizationId,
-      siteId: devices.siteId,
-    })
-    .from(remoteSessions)
-    .innerJoin(devices, eq(devices.id, remoteSessions.deviceId))
-    .where(eq(remoteSessions.id, id))
+  const loaded = await loadRecordedSession(actor, id)
+  if (!loaded.ok) return loaded.response
+  const recorded = loaded.session
 
-  if (!row) {
-    return NextResponse.json({ error: "Not found." }, { status: 404 })
-  }
-
-  const decision = authorize(actor, "device:view", {
-    kind: "device",
-    organizationId: row.organizationId,
-    siteId: row.siteId,
-  })
-  if (!decision.allowed) {
-    return NextResponse.json(
-      { error: "You don't have access." },
-      { status: 403 }
-    )
-  }
-
-  if (row.session.connectionMethod !== BROWSER_CONNECTION_METHOD) {
+  if (recorded.connectionMethod !== BROWSER_CONNECTION_METHOD) {
     return NextResponse.json(
       { error: "No recording is available." },
       { status: 404 }
@@ -78,7 +54,7 @@ export async function GET(
   }
 
   const connectionName =
-    row.session.auditMetadata[`${BROWSER_CONNECTION_METHOD}SessionId`]
+    recorded.auditMetadata[`${BROWSER_CONNECTION_METHOD}SessionId`]
   if (typeof connectionName !== "string" || !connectionName) {
     return NextResponse.json(
       { error: "No recording is available." },
@@ -88,7 +64,7 @@ export async function GET(
 
   // Replay access is granted on the finished connection, so a session still in
   // progress cannot be joined this way.
-  if (!row.session.endedAt) {
+  if (!recorded.endedAt) {
     return NextResponse.json(
       { error: "This recording is available after the session ends." },
       { status: 409 }

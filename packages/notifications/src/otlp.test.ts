@@ -176,9 +176,13 @@ async function withServer(
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()
   if (!address || typeof address === "string") throw new Error("no port")
+  const previous = process.env.OUTBOUND_ALLOWED_HOSTS
+  process.env.OUTBOUND_ALLOWED_HOSTS = "127.0.0.1"
   try {
     await run(`http://127.0.0.1:${address.port}/v1/logs`)
   } finally {
+    if (previous === undefined) delete process.env.OUTBOUND_ALLOWED_HOSTS
+    else process.env.OUTBOUND_ALLOWED_HOSTS = previous
     await new Promise((resolve) => server.close(resolve))
   }
 }

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch"
 
 import { auth } from "@/auth"
-import { verifyRequestOrigin } from "@/lib/request-origin"
+import { consoleOrigins, verifyRequestOrigin } from "@/lib/request-origin"
 import {
   appRouter,
   requestInfoFromHeaders,
@@ -47,15 +47,6 @@ async function createTRPCContext(req: Request): Promise<ApiContext> {
   }
 }
 
-function trustedOrigins() {
-  return [
-    process.env.BETTER_AUTH_URL,
-    process.env.NEXTAUTH_URL,
-    process.env.APP_BASE_URL,
-    process.env.NEXT_PUBLIC_APP_URL,
-  ].filter((value): value is string => Boolean(value))
-}
-
 const handler = (req: Request) => {
   // Mutations ride on the session cookie, so a request that did not come
   // from a Console page must not be allowed to change anything.
@@ -64,7 +55,7 @@ const handler = (req: Request) => {
   const verdict = verifyRequestOrigin({
     method: req.method,
     headers: req.headers,
-    trustedOrigins: trustedOrigins(),
+    trustedOrigins: consoleOrigins(),
   })
   if (!verdict.ok) {
     return Response.json(

@@ -21,6 +21,7 @@ import {
   actorSiteIds,
   assertCanApproveAccess,
   canApproveAccess,
+  canDecideRequestFrom,
   requireActor,
 } from "../access"
 import { writeAuditEvent } from "../audit"
@@ -170,7 +171,18 @@ export const accessRequestsRouter = createTRPCRouter({
         canApproveAccess(actor, row.organizationId, row.siteId)
       )
 
-      return paginate(items, query, Number(totalRow?.total ?? 0))
+      return paginate(
+        items.map((row) => ({
+          ...row,
+          canApprove: canDecideRequestFrom(
+            actor,
+            row.requestedByUserId,
+            "approved"
+          ),
+        })),
+        query,
+        Number(totalRow?.total ?? 0)
+      )
     }),
 
   mine: adminProcedure
@@ -268,6 +280,19 @@ export const accessRequestsRouter = createTRPCRouter({
       row.request.siteId
     )
 
+    if (
+      !canDecideRequestFrom(
+        actor,
+        row.request.requestedByUserId,
+        input.decision
+      )
+    ) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Someone else has to approve your request.",
+      })
+    }
+
     const current = effectiveAccessRequestStatus(
       asStatus(row.request.status),
       row.request.expiresAt,
@@ -328,6 +353,7 @@ export const accessRequestsRouter = createTRPCRouter({
       eventData: {
         accessRequestId: updated.id,
         requesterUserId: updated.requestedByUserId,
+        ownRequest: updated.requestedByUserId === actor.id,
         reason: updated.reason,
         deviceName: row.deviceName,
       },

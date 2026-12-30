@@ -44,7 +44,7 @@ import {
   type AssetStatus,
 } from "@nms/shared"
 
-import { assertAuthorized } from "../access"
+import { assertAuthorized, assertCanChangeDevicePlacement } from "../access"
 import { writeAuditEvent } from "../audit"
 import type { ApiContext } from "../context"
 import { siteBelongsToOrganization } from "../helpers"
@@ -1067,6 +1067,26 @@ export const assetsRouter = createTRPCRouter({
               code: "BAD_REQUEST",
               message: decision.message,
             })
+          }
+        }
+      }
+
+      // Moving a folder moves the device linked to it.
+      if (
+        input.siteId !== undefined &&
+        input.siteId !== existing.siteId &&
+        (input.isContainer ?? isContainerAsset(existing))
+      ) {
+        const linked = await ctx.db
+          .select({
+            organizationId: devices.organizationId,
+            siteId: devices.siteId,
+          })
+          .from(devices)
+          .where(eq(devices.assetId, existing.id))
+        for (const device of linked) {
+          if (device.siteId !== input.siteId) {
+            assertCanChangeDevicePlacement(ctx.actor, device)
           }
         }
       }
