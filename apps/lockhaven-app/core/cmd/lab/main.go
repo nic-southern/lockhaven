@@ -202,12 +202,13 @@ func (c *console) stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	last, sent := "", time.Time{}
 	for r.Context().Err() == nil {
-		list, _ := json.Marshal(object{"requests": c.waiting()})
-		if string(list) != last || time.Since(sent) > 55*time.Second {
-			last, sent = string(list), time.Now()
+		waiting := c.waiting()
+		if now := fmt.Sprint(waiting); now != last || time.Since(sent) > 55*time.Second {
+			last, sent = now, time.Now()
 			_, _ = w.Write([]byte("data: "))
-			_, _ = w.Write(list)
-			_, _ = w.Write([]byte("\n\n"))
+			// The encoder ends the line, and an empty one ends the event.
+			_ = json.NewEncoder(w).Encode(object{"requests": waiting})
+			_, _ = w.Write([]byte("\n"))
 			_ = http.NewResponseController(w).Flush()
 		}
 		time.Sleep(200 * time.Millisecond)
