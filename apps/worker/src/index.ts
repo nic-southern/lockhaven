@@ -13,6 +13,7 @@ import {
   evaluatePlaybooks,
   runLogExport,
   tryLinkDevicesToAssets,
+  loadAdminTunnels,
 } from "@nms/api-contract"
 import {
   accessRequests,
@@ -454,7 +455,7 @@ async function reconcileVpnPeers() {
     .innerJoin(devices, eq(devices.id, vpnIdentities.deviceId))
     .leftJoin(routePolicies, eq(routePolicies.id, vpnIdentities.routePolicyId))
 
-  const adminProfiles = await db.select().from(adminVpnProfiles)
+  const adminProfiles = await loadAdminTunnels(db)
 
   const peerByPublicKey = new Map(peers.map((peer) => [peer.publicKey, peer]))
   const knownPublicKeys = new Set<string>()
@@ -612,7 +613,7 @@ async function reconcileVpnPeers() {
       vpnIp: profile.vpnIpv4,
     })
 
-    if (!profile.serverPeerEnabled || profile.revokedAt) {
+    if (!profile.enabled) {
       await invokeVpnctl(
         buildRemovePeerCommand({ publicKey: profile.wireguardPublicKey })
       )

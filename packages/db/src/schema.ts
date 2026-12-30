@@ -945,7 +945,7 @@ export const adminVpnProfiles = pgTable(
       .notNull()
       .default(false),
     /** Devices are reachable from this tunnel only while a session is live. */
-    requireSessions: boolean("require_sessions").notNull().default(false),
+    requireSessions: boolean("require_sessions").notNull().default(true),
     lastHandshakeAt: timestamp("last_handshake_at", { withTimezone: true }),
     latestEndpoint: text("latest_endpoint"),
     rxBytes: bigint("rx_bytes", { mode: "number" }).notNull().default(0),

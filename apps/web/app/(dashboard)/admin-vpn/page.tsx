@@ -30,6 +30,7 @@ import { AdminVpnConfigDialog } from "@/components/admin-vpn/config-ready-dialog
 import { formatRelativeTime } from "@/lib/dashboard"
 import { downloadTextFile } from "@/lib/wireguard"
 import { trpc } from "@/lib/trpc"
+import { usePermissions } from "@/lib/use-permissions"
 import type { ColumnDef } from "@tanstack/react-table"
 
 type ProfileStatus = "Online" | "Ready" | "Revoked"
@@ -72,6 +73,7 @@ export default function AdminVpnPage() {
   const utils = trpc.useUtils()
   const organizationsQuery = trpc.organizations.list.useQuery()
   const profilesQuery = trpc.adminVpn.list.useQuery()
+  const { isPlatformAdmin } = usePermissions()
   const [createOpen, setCreateOpen] = React.useState(false)
   const [organizationId, setOrganizationId] = React.useState("")
   const [label, setLabel] = React.useState("")
@@ -321,7 +323,10 @@ export default function AdminVpnPage() {
             <div className="flex items-center gap-2">
               <Switch
                 checked={row.original.requireSessions}
-                disabled={updatePending}
+                disabled={
+                  updatePending ||
+                  (row.original.requireSessions && !isPlatformAdmin)
+                }
                 aria-label="Reach devices only during a timed session"
                 onCheckedChange={(checked) => {
                   updateProfile.mutate({
@@ -345,10 +350,14 @@ export default function AdminVpnPage() {
           <DataTableRowActions
             label={row.original.label}
             actions={[
-              {
-                label: row.original.revokedAt ? "Restore" : "Reissue",
-                onSelect: () => setReissueId(row.original.id),
-              },
+              ...(row.original.revokedAt && !isPlatformAdmin
+                ? []
+                : [
+                    {
+                      label: row.original.revokedAt ? "Restore" : "Reissue",
+                      onSelect: () => setReissueId(row.original.id),
+                    },
+                  ]),
               row.original.revokedAt
                 ? {
                     label: "Delete profile",
@@ -367,14 +376,14 @@ export default function AdminVpnPage() {
         ),
       },
     ],
-    [updatePending, updateProfile]
+    [isPlatformAdmin, updatePending, updateProfile]
   )
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Admin VPN"
-        description="Download a profile for each machine you connect from, or scan its QR code on a phone. Enable same-user access on a profile to let your other machines reach it. Require sessions to keep devices closed to a profile until you start a timed session."
+        description="Download a profile for each machine you connect from, or scan its QR code on a phone. Enable same-user access on a profile to let your other machines reach it. New profiles reach devices only during a timed session, and only a platform administrator can turn that off."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <PlusIcon />
@@ -503,7 +512,7 @@ export default function AdminVpnPage() {
           if (!open) setRevokeId(null)
         }}
         title="Revoke admin VPN profile?"
-        description="This disconnects that machine's tunnel and stops its config from working. You can restore access later with new keys."
+        description="This disconnects that machine's tunnel and stops its config from working. Only a platform administrator can restore it."
         confirmLabel="Revoke"
         pending={revokeProfile.isPending}
         onConfirm={() => {
