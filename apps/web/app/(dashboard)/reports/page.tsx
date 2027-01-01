@@ -200,6 +200,12 @@ function ReportsContent() {
   const organizationsQuery = trpc.organizations.list.useQuery(undefined, {
     enabled: allowed,
   })
+  const organizations = organizationsQuery.data
+  const onlyOrganizationId =
+    organizations?.length === 1 ? organizations[0].id : ""
+  React.useEffect(() => {
+    if (onlyOrganizationId) setOrganizationId(onlyOrganizationId)
+  }, [onlyOrganizationId])
   const sitesQuery = trpc.sites.list.useQuery(undefined, { enabled: allowed })
   const uptimeQuery = trpc.reports.uptime.useQuery(rangeInput, {
     enabled: allowed && tab === "uptime",

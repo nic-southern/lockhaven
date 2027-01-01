@@ -39,7 +39,6 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { formatDate } from "@/lib/dashboard"
 import { downloadTextFile, toCsv } from "@/lib/devices"
 import { formatMoney } from "@/lib/money"
 import { trpc } from "@/lib/trpc"
@@ -48,6 +47,14 @@ import type { RouterOutputs } from "@/lib/trpc"
 import { OpenAssetTicketDialog } from "@/components/tickets/open-ticket-dialog"
 
 type AssetRow = RouterOutputs["assets"]["page"]["items"][number]
+
+/** Calendar dates have no time zone, so format them in UTC. */
+function formatCalendarDate(value: string) {
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  })
+}
 
 type AssetForm = {
   organizationId: string
@@ -396,7 +403,7 @@ function AssetsContent() {
         cell: ({ row }) => {
           const lifecycle = row.original.lifecycle
           if (!lifecycle?.retireOn) return "—"
-          const label = formatDate(lifecycle.retireOn)
+          const label = formatCalendarDate(lifecycle.retireOn)
           if (lifecycle.showRetired) {
             return <span className="text-destructive">{label}</span>
           }
@@ -427,7 +434,7 @@ function AssetsContent() {
         ),
         cell: ({ row }) => {
           if (!row.original.warrantyExpiresOn) return "—"
-          const label = formatDate(row.original.warrantyExpiresOn)
+          const label = formatCalendarDate(row.original.warrantyExpiresOn)
           if (row.original.warranty === "expired") {
             return <span className="text-destructive">{label}</span>
           }
@@ -528,7 +535,7 @@ function AssetsContent() {
     <div className="flex flex-col gap-6">
       <PageHeader
         badge="Assets"
-        title="Inventory"
+        title="Assets"
         description="Track hardware that may never come online. Link a device later if one checks in."
         actions={
           canUpdate ? (
