@@ -40,17 +40,24 @@ cmd /c "`"$keygen`" -q -t ed25519 -N `"`" -f shell"
 
 $settings = Join-Path $env:ProgramData "ssh"
 $data = Join-Path $settings "lockhaven"
+# Files made in this folder take over its permissions. Setting them on the files
+# afterwards would leave the SSH server unable to read them.
+New-Item -ItemType Directory -Force -Path $data | Out-Null
+icacls $data /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" /grant "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+icacls $data /setowner "*S-1-5-32-544" | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $data "principals") | Out-Null
 Copy-Item ca.pub (Join-Path $data "trusted_user_ca_keys")
 $limits = 'restrict,port-forwarding,permitopen="127.0.0.1:3389",permitopen="127.0.0.1:5900",permitlisten="127.0.0.1:1",command="exit 1"'
 [IO.File]::WriteAllText(
   (Join-Path $data "principals\$user"),
   "lockhaven-device:test`n$limits lockhaven-screen:test`n")
-icacls $data /inheritance:r /grant "*S-1-5-18:(OI)(CI)F" /grant "*S-1-5-32-544:(OI)(CI)F" /T | Out-Null
+icacls $data /setowner "*S-1-5-32-544" /T | Out-Null
+icacls $data /T
 
 $config = Join-Path $settings "sshd_config"
 $added = "TrustedUserCAKeys __PROGRAMDATA__/ssh/lockhaven/trusted_user_ca_keys`n" +
-  "AuthorizedPrincipalsFile __PROGRAMDATA__/ssh/lockhaven/principals/%u`n"
+  "AuthorizedPrincipalsFile __PROGRAMDATA__/ssh/lockhaven/principals/%u`n" +
+  "SyslogFacility LOCAL0`nLogLevel DEBUG2`n"
 [IO.File]::WriteAllText($config, $added + [IO.File]::ReadAllText($config))
 & (Join-Path $ssh "sshd.exe") -t
 if ($LASTEXITCODE -ne 0) { throw "The SSH server rejected the settings." }
@@ -143,17 +150,21 @@ try {
 Check "VNC does not answer on the network address" (-not $open)
 $rdp = Forwarded "127.0.0.1:3389"
 Check "a screen certificate reaches Remote Desktop ($rdp)" ($rdp -eq "rdp")
-$null = Forwarded "127.0.0.1:8099"
-Check "a screen certificate reaches no other port" (-not $other.Pending())
+$third = Forwarded "127.0.0.1:8099"
+Check "a screen certificate reaches no other port ($third)" ($third -eq "closed" -and -not $other.Pending())
 
-$listen = Start-Process $client -PassThru -NoNewWindow -ArgumentList (
+$errors = Join-Path $work "listen.txt"
+$listen = Start-Process $client -PassThru -NoNewWindow -RedirectStandardError $errors -ArgumentList (
   $options + @("-N", "-o", "ExitOnForwardFailure=yes", "-R", "9999:127.0.0.1:3389") + (Login screen))
-Check "a screen certificate opens no port on the device" ($listen.WaitForExit(15000) -and $listen.ExitCode -ne 0)
-if (-not $listen.HasExited) { $listen.Kill() }
+$ended = $listen.WaitForExit(15000)
+if (-not $ended) { $listen.Kill() }
+$answer = "$(Get-Content $errors -Raw)".Trim()
+Check "a screen certificate opens no port on the device ($answer)" ($ended -and $answer -match "forwarding failed")
 
 $other.Stop()
 if ($script:failed.Count -gt 0) {
-  Get-WinEvent -LogName "OpenSSH/Operational" -MaxEvents 30 -ErrorAction SilentlyContinue |
-    ForEach-Object { $_.Message }
+  Get-Content (Join-Path $settings "logs\sshd.log") -ErrorAction SilentlyContinue |
+    Select-String "cert|principal|permission|owner|denied|not allowed|refused|Failed|Accepted|error" |
+    Select-Object -Last 60 | ForEach-Object Line
   throw "$($script:failed.Count) checks failed."
 }
