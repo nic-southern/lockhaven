@@ -238,6 +238,7 @@ Tunnel-only and Android helpers are documented in
 - [Infrastructure access](docs/infrastructure.md)
 - [SSO](docs/sso.md)
 - [Connected apps](docs/connected-apps.md)
+- [REST API](docs/api.md)
 - [Database](docs/database.md)
 
 ## License

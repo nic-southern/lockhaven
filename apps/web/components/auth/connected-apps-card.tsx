@@ -44,7 +44,7 @@ export function ConnectedAppsCard() {
   return (
     <SectionCard
       title="Connected apps"
-      description="Let an assistant such as Claude start sessions for you. Add this address as a custom connector there, then sign in when it asks."
+      description="Let an assistant such as Claude start sessions and manage assets for you. Add this address as a custom connector there, then sign in when it asks."
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2 rounded-lg border border-border/80 bg-muted/40 px-3 py-2">

@@ -25,6 +25,14 @@ function caller(calls: string[]): RestV1Caller {
         calls.push(`devices.byId:${input.id}`)
         return { id: input.id, displayName: "Edge" }
       },
+      async update(input) {
+        calls.push(`devices.update:${input.id}:${input.displayName}`)
+        return {}
+      },
+      async applyNames(input) {
+        calls.push(`devices.applyNames:${JSON.stringify(input)}`)
+        return { renamed: 1, dryRun: false, results: [] }
+      },
     },
     sites: {
       async list() {
@@ -91,6 +99,28 @@ function caller(calls: string[]): RestV1Caller {
       async byId(input) {
         calls.push(`assets.byId:${input.id}`)
         return { id: input.id, tag: "PRN-1" }
+      },
+      async create(input) {
+        calls.push(`assets.create:${JSON.stringify(input)}`)
+        return { id: assetId }
+      },
+      async update(input) {
+        calls.push(`assets.update:${JSON.stringify(input)}`)
+        return { id: assetId }
+      },
+    },
+    deviceModels: {
+      async list(input) {
+        calls.push(`deviceModels.list:${input.organizationId}`)
+        return []
+      },
+      async create() {
+        calls.push("deviceModels.create")
+        return {}
+      },
+      async update(input) {
+        calls.push(`deviceModels.update:${JSON.stringify(input)}`)
+        return {}
       },
     },
   }
@@ -189,6 +219,62 @@ test("one REST round-trip per resource", async () => {
   ])
 })
 
+test("names and inventory can be changed", async () => {
+  const calls: string[] = []
+  const restCaller = caller(calls)
+  const names = { devices: [{ hostname: "aabbcc001122", name: "Cabinet 1" }] }
+
+  const renamed = await roundTrip(
+    "POST",
+    ["devices", "names"],
+    restCaller,
+    names
+  )
+  assert.equal(renamed.status, 200)
+  const one = await roundTrip("PATCH", ["devices", deviceId], restCaller, {
+    displayName: "Cabinet 2",
+  })
+  assert.equal(one.status, 200)
+  await roundTrip("POST", ["assets"], restCaller, { tag: "A-1" })
+  await roundTrip("PATCH", ["assets", assetId], restCaller, {
+    id: deviceId,
+    status: "retired",
+  })
+  await roundTrip("POST", ["device-models"], restCaller, {})
+  await roundTrip("PATCH", ["device-models", assetId], restCaller, {
+    name: "Mini",
+  })
+
+  assert.deepEqual(calls, [
+    `devices.applyNames:${JSON.stringify(names)}`,
+    `devices.update:${deviceId}:Cabinet 2`,
+    `devices.byId:${deviceId}`,
+    'assets.create:{"tag":"A-1"}',
+    `assets.update:{"id":"${assetId}","status":"retired"}`,
+    "deviceModels.create",
+    `deviceModels.update:{"name":"Mini","id":"${assetId}"}`,
+  ])
+})
+
+test("renaming a device can't change anything else about it", async () => {
+  const calls: string[] = []
+  for (const body of [
+    undefined,
+    {},
+    { displayName: 4 },
+    { displayName: "Cabinet", siteId: assetId },
+  ]) {
+    const result = await roundTrip(
+      "PATCH",
+      ["devices", deviceId],
+      caller(calls),
+      body
+    )
+    assert.equal(result.status, 400)
+  }
+  assert.deepEqual(calls, [])
+})
+
 test("maps missing procedures and forbidden errors", async () => {
   const missing = await dispatchRestV1({
     method: "GET",
@@ -210,6 +296,9 @@ test("OpenAPI document covers each REST resource", () => {
   for (const path of [
     "/devices",
     "/devices/{id}",
+    "/devices/names",
+    "/device-models",
+    "/device-models/{id}",
     "/sites",
     "/enrollment-tokens",
     "/alerts/{id}/ack",

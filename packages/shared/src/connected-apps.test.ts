@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   connectAppResumePath,
   connectedAppHostAllowed,
+  requestedAppScopes,
   describeAppDestination,
 } from "./connected-apps"
 
@@ -48,4 +49,23 @@ test("apps are only accepted from allowed hosts", () => {
     false
   )
   assert.equal(connectedAppHostAllowed("https://x@evil.test/id", hosts), false)
+})
+
+test("only exact scope names count as asked for", () => {
+  assert.deepEqual(requestedAppScopes("remote_sessions offline_access"), {
+    sessions: true,
+    inventory: false,
+  })
+  assert.deepEqual(requestedAppScopes("remote_sessions inventory"), {
+    sessions: true,
+    inventory: true,
+  })
+  assert.deepEqual(requestedAppScopes("inventory_read"), {
+    sessions: false,
+    inventory: false,
+  })
+  assert.deepEqual(requestedAppScopes(null), {
+    sessions: false,
+    inventory: false,
+  })
 })

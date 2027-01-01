@@ -1,6 +1,9 @@
 /** Lets a connected app start, extend and end sessions as its owner. */
 export const CONNECTED_APP_SCOPE = "remote_sessions"
 
+/** Lets a connected app see and change devices, models and assets. */
+export const CONNECTED_APP_INVENTORY_SCOPE = "inventory"
+
 /** Path that apps connect to. */
 export const CONNECTED_APP_PATH = "/api/mcp"
 
@@ -23,6 +26,18 @@ export function connectAppResumePath(search: string): string | null {
   }
   for (const name of SIGN_IN_ONLY_PARAMS) params.delete(name)
   return `/api/auth/oauth2/authorize?${params.toString()}`
+}
+
+/** What a connect request asks for, as the app sent it. */
+export function requestedAppScopes(scope: string | null): {
+  sessions: boolean
+  inventory: boolean
+} {
+  const scopes = (scope ?? "").split(" ")
+  return {
+    sessions: scopes.includes(CONNECTED_APP_SCOPE),
+    inventory: scopes.includes(CONNECTED_APP_INVENTORY_SCOPE),
+  }
 }
 
 /** Where an app's answer goes, in words a person can check. */
