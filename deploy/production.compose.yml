@@ -240,6 +240,38 @@ services:
       postgres:
         condition: service_healthy
 
+  # Opens device screens through SSH for guacd, which can't do that itself.
+  # Off unless the screen-gateway profile is on; see docs/ssh-certificates.md.
+  screen-gateway:
+    image: ${WORKER_IMAGE}
+    profiles:
+      - screen-gateway
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      RUN_DB_MIGRATIONS_ON_START: "0"
+      NODE_ENV: production
+      TMPDIR: /tmp
+      SSH_SIGNER_URL: ${SSH_SIGNER_URL:-}
+      SSH_SIGNER_TOKEN: ${SSH_SIGNER_TOKEN:-}
+      SCREEN_GATEWAY_TOKEN: ${SCREEN_GATEWAY_TOKEN:-}
+    command:
+      - ./apps/worker/node_modules/.bin/tsx
+      - apps/worker/src/screen-gateway.ts
+    # Login keys exist here for a few seconds and never touch a disk.
+    tmpfs:
+      - /tmp
+    networks:
+      default:
+      # The host firewall lets this bridge reach only SSH on devices. Screens
+      # are offered on it too, where only the host can connect.
+      screen:
+        gw_priority: 1
+
   migrate:
     image: ${WORKER_IMAGE}
     profiles:
@@ -270,7 +302,7 @@ volumes:
 networks:
   proxy:
     name: proxy
-  # vpnctl matches these two bridge names.
+  # vpnctl matches the gateway, probe and screen bridge names.
   gateway:
     driver_opts:
       com.docker.network.bridge.name: lh-gateway
@@ -280,3 +312,6 @@ networks:
   signer:
     driver_opts:
       com.docker.network.bridge.name: lh-signer
+  screen:
+    driver_opts:
+      com.docker.network.bridge.name: lh-screen

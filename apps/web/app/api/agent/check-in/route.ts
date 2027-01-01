@@ -32,6 +32,7 @@ import {
   requestedDeviceIdFromUnknown,
   resolveAgentDownloadUrl,
   sanitizeHardwareSerial,
+  screenTunnelReport,
   severityForEvent,
   shouldAdoptHardwareSerial,
   validateReportedModules,
@@ -45,6 +46,7 @@ import {
 } from "@/lib/agent-modules"
 import { desiredCheckInRelease, settleDeviceCommands } from "@/lib/agent-fleet"
 import { requestOrigin } from "@/lib/request-origin"
+import { deleteUnusedScreenPassword } from "@/lib/screen-password"
 
 import { agentSecretMatches } from "@/lib/agent-secret"
 import {
@@ -377,6 +379,7 @@ export async function POST(request: Request) {
               sshCertificateStatus: input.ssh_certificates.status,
               sshCertificateDetail: input.ssh_certificates.detail ?? null,
               sshCertificateCheckedAt: now,
+              screenTunnel: screenTunnelReport(input.ssh_certificates.screen),
             }
           : {}),
         lastSeenAt: now,
@@ -402,6 +405,15 @@ export async function POST(request: Request) {
           detail: input.ssh_certificates.detail ?? null,
         },
       })
+    }
+
+    const screen = input.ssh_certificates?.screen
+    if (
+      device.screenTunnelMode === "local" &&
+      screen?.local_only &&
+      screen.no_password
+    ) {
+      await deleteUnusedScreenPassword(tx, device)
     }
 
     if (hostnameChanged && adoptHostname) {
@@ -537,6 +549,7 @@ export async function POST(request: Request) {
             status:
               input.ssh_certificates?.status ?? device.sshCertificateStatus,
             trust: sshTrust,
+            screen: device.screenTunnelMode,
           })
         : undefined,
     })

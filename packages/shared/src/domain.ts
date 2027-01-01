@@ -467,6 +467,8 @@ export const auditEventTypeSchema = z.enum([
   "ssh_certificate_issued",
   "device_ssh_certificates_changed",
   "device_ssh_certificates_reported",
+  "device_screen_tunnel_changed",
+  "device_screen_password_deleted",
   "access_session_expired",
   "device_revoked",
   "device_deleted",

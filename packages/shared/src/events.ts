@@ -39,6 +39,8 @@ const severityByEventType: Partial<Record<AuditEventType, AuditSeverity>> = {
   ssh_certificate_issued: "notice",
   device_ssh_certificates_changed: "notice",
   device_ssh_certificates_reported: "notice",
+  device_screen_tunnel_changed: "notice",
+  device_screen_password_deleted: "notice",
   device_revoked: "warning",
   device_deleted: "warning",
   device_archived: "notice",

@@ -306,6 +306,30 @@ void main() {
     expect(names(), isNot(contains("accessSessions.screenPassword")));
   });
 
+  test("a screen behind SSH is opened with a certificate", () async {
+    final row = (started["devices"]! as List<dynamic>).first as Map;
+    row["port"] = 22;
+    row["screenTunnel"] = true;
+    final link = await open(await signedIn(), Service.vnc);
+    expect(link.phase, Phase.open);
+    final asked = core.requests["screen.open"]!;
+    expect(asked["throughSsh"], isTrue);
+    expect(asked["port"], 22);
+    expect(asked["certificates"], ["certificate"]);
+    expect(asked["users"], ["root", "tech"]);
+  });
+
+  test("a screen behind SSH never asks for an SSH password", () async {
+    final row = (started["devices"]! as List<dynamic>).first as Map;
+    row["screenTunnel"] = true;
+    core.failures = {
+      "screen.open": ["login"],
+    };
+    final link = await open(await signedIn(), Service.vnc);
+    expect(link.phase, Phase.failed);
+    expect(link.message, contains("certificate"));
+  });
+
   test("the login that was used is shown", () async {
     core.login = {"method": "key", "key": "laptop"};
     final link = await open(await signedIn(), Service.ssh) as ShellLink;

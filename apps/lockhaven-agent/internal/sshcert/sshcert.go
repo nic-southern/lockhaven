@@ -32,7 +32,18 @@ type Settings struct {
 	Enabled     bool
 	TrustedKeys []string
 	LoginUsers  []string
+	// Screen also accepts certificates that can only open the screen.
+	Screen bool
 }
+
+// ScreenPort is the one port a screen certificate may reach.
+const ScreenPort = "5900"
+
+// screenLimits keep a screen certificate to one connection: no command, no
+// terminal and no other port. A listening port can't be forbidden by name, so
+// permitlisten allows only one that is never free for it.
+const screenLimits = `restrict,port-forwarding,permitopen="127.0.0.1:` + ScreenPort +
+	`",permitlisten="127.0.0.1:1",command="/usr/sbin/nologin" `
 
 // State is kept between check-ins.
 type State struct {
@@ -43,6 +54,11 @@ type State struct {
 	// replace them; someone on the device has to allow that.
 	PinnedKeys    []string `json:"pinnedKeys,omitempty"`
 	AcceptNewKeys bool     `json:"acceptNewKeys,omitempty"`
+	// Screen says that screen certificates are accepted. Port and HostKeys
+	// are what Hub needs to recognize this device's SSH server.
+	Screen   bool     `json:"screen,omitempty"`
+	Port     string   `json:"port,omitempty"`
+	HostKeys []string `json:"hostKeys,omitempty"`
 }
 
 // ErrNoCertificate means Hub could not issue a test certificate right now.
@@ -130,6 +146,24 @@ func isNone(values []string) bool {
 
 // Apply brings the device in line with settings and returns what to report.
 func (m *Manager) Apply(settings Settings, previous *State) *State {
+	state := m.apply(settings, previous)
+	if state != nil {
+		state.Screen = settings.Enabled && settings.Screen && state.Status == StatusReady &&
+			state.Port != "" && len(state.HostKeys) > 0
+	}
+	return state
+}
+
+func (m *Manager) principalLines(settings Settings) string {
+	id := strings.ToLower(m.DeviceID)
+	lines := "lockhaven-device:" + id + "\n"
+	if settings.Screen {
+		lines += screenLimits + "lockhaven-screen:" + id + "\n"
+	}
+	return lines
+}
+
+func (m *Manager) apply(settings Settings, previous *State) *State {
 	state := State{}
 	if previous != nil {
 		state = *previous
@@ -160,7 +194,7 @@ func (m *Manager) Apply(settings Settings, previous *State) *State {
 			continue
 		}
 		users = append(users, name)
-		files[filepath.Join(m.principals(), name)] = "lockhaven-device:" + strings.ToLower(m.DeviceID) + "\n"
+		files[filepath.Join(m.principals(), name)] = m.principalLines(settings)
 	}
 	if len(users) == 0 {
 		return m.finish(state, StatusFailed, "None of the login accounts exist on this device.")
@@ -182,6 +216,7 @@ func (m *Manager) Apply(settings Settings, previous *State) *State {
 	if len(before) == 0 {
 		return m.finish(state, StatusFailed, "The SSH server allows none of the login accounts.")
 	}
+	state.Port, state.HostKeys = server.Port, publicHostKeys(server.HostKeys)
 
 	login, cleanup, err := m.Login(server)
 	if err != nil {
@@ -287,6 +322,21 @@ func (m *Manager) inspect(users []string) (effective, Server, string) {
 		result[name] = options
 	}
 	return result, server, ""
+}
+
+// publicHostKeys reads the keys the SSH server shows to whoever connects.
+func publicHostKeys(paths []string) []string {
+	var keys []string
+	for _, path := range paths {
+		raw, err := os.ReadFile(path + ".pub")
+		if err != nil {
+			continue
+		}
+		if fields := strings.Fields(string(raw)); len(fields) >= 2 {
+			keys = append(keys, fields[0]+" "+fields[1])
+		}
+	}
+	return keys
 }
 
 func localPort(options map[string][]string) (string, bool) {

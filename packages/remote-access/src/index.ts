@@ -15,8 +15,10 @@ import { z } from "zod"
 
 import type { ServiceType } from "@nms/shared"
 
+import type { ScreenGatewayClient } from "./screen-gateway"
 import { writeSshString } from "./ssh-cert"
 
+export * from "./screen-gateway"
 export * from "./ssh-cert"
 
 export type RemoteAccessSessionRequest = {
@@ -197,6 +199,15 @@ const GATEWAY_DATA_SOURCE = "postgresql"
  */
 export function gatewayIdentityForUser(userId: string) {
   return `${GATEWAY_IDENTITY_PREFIX}${userId}`.toLowerCase()
+}
+
+/** Name of the gateway connection that one launch creates. */
+export function gatewayConnectionName(launch: {
+  deviceId: string
+  serviceId: string
+  launchId: string
+}) {
+  return `${MANAGED_CONNECTION_PREFIX}${launch.deviceId}-${launch.serviceId}-${launch.launchId}`
 }
 
 function ensureTrailingSlash(value: string) {
@@ -697,7 +708,10 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
   constructor(
     private readonly config: z.infer<typeof guacamoleConfigSchema>,
     pool?: Pool,
-    private readonly fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis)
+    private readonly fetchImpl: typeof fetch = globalThis.fetch.bind(
+      globalThis
+    ),
+    private readonly screens: ScreenGatewayClient | null = null
   ) {
     this.store = new GuacamoleConnectionStore(
       pool ?? new Pool({ connectionString: config.databaseUrl })
@@ -721,8 +735,11 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
       )
     }
 
-    const launchId = request.launchId ?? randomUUID()
-    const connectionName = `nms-${request.deviceId}-${request.serviceId}-${launchId}`
+    const connectionName = gatewayConnectionName({
+      deviceId: request.deviceId,
+      serviceId: request.serviceId,
+      launchId: request.launchId ?? randomUUID(),
+    })
     const recordingRoot = sessionRecordingRootFromEnv() // pragma: allowlist secret
     const connectionId = await this.store.upsertConnection({
       userId: request.adminUserId,
@@ -745,6 +762,18 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
   }
 
   async closeSession(sessionId: string): Promise<void> {
+    // Closing the way to the screen ends the session by itself, so it is tried
+    // whatever happens to the rest.
+    const results = await Promise.allSettled([
+      this.screens?.close(sessionId),
+      this.closeConnection(sessionId),
+    ])
+    for (const result of results) {
+      if (result.status === "rejected") throw result.reason
+    }
+  }
+
+  private async closeConnection(sessionId: string): Promise<void> {
     const connectionId = await this.store.connectionIdByName(sessionId)
     if (connectionId == null) {
       return
@@ -830,6 +859,7 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
    * passes in a row.
    */
   private staleCandidates = new Set<number>()
+  private staleScreens = new Set<string>()
 
   async retireStaleConnections(isOpen: (sessionId: string) => boolean) {
     const stale = (await this.store.liveConnections()).filter(
@@ -846,7 +876,19 @@ export class GuacamoleRemoteAccessProvider implements RemoteAccessProvider {
       retired.push(row.connection_name)
     }
     this.staleCandidates = next
+    await this.closeStaleScreens(isOpen)
     return retired
+  }
+
+  private async closeStaleScreens(isOpen: (sessionId: string) => boolean) {
+    if (!this.screens) return
+    const next = new Set<string>()
+    for (const name of await this.screens.list()) {
+      if (isOpen(name)) continue
+      if (this.staleScreens.has(name)) await this.screens.close(name)
+      else next.add(name)
+    }
+    this.staleScreens = next
   }
 
   /** Allows one user to replay a finished session. */

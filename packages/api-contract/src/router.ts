@@ -76,6 +76,7 @@ import {
 } from "./session-access-gate"
 import { liveInfrastructureAccessForActor } from "./infrastructure-access"
 import { prepareBrowserSshLogin } from "./browser-ssh-login"
+import { prepareBrowserScreen } from "./screen-tunnel"
 import { sshCertificatesConfigured } from "./ssh-certificates"
 import {
   buildOrderBy,
@@ -130,6 +131,8 @@ import {
   siteContactSchema,
   trackingTagPrefixSchema,
   type ServiceType,
+  SCREEN_NEEDS_SSH_MESSAGE,
+  screenIsLocalOnly,
 } from "@nms/shared"
 import { recordingPathForConnection } from "@nms/shared/session-recording"
 import {
@@ -2899,6 +2902,17 @@ export const appRouter = createTRPCRouter({
         const host = normalizeVpnIpv4(String(identity.vpnIpv4))
         const actor = requireActor(ctx.actor)
 
+        if (
+          input.connectionMethod === "native" &&
+          service.serviceType === "vnc" &&
+          screenIsLocalOnly(device)
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: SCREEN_NEEDS_SSH_MESSAGE,
+          })
+        }
+
         const canLaunchNative =
           input.connectionMethod === "native" &&
           ((service.serviceType === "vnc" && Boolean(password)) ||
@@ -3024,6 +3038,18 @@ export const appRouter = createTRPCRouter({
                 reason: accessReason,
               })
             : null
+        const screen =
+          service.serviceType === "vnc"
+            ? await prepareBrowserScreen(ctx, {
+                device,
+                serviceId: service.id,
+                launchId,
+                address: host,
+                connectionMethod: BROWSER_CONNECTION_METHOD,
+                reason: accessReason,
+              })
+            : null
+        const startedRow = certificateLogin ?? screen
 
         const createBrowserSession = getRemoteAccessProvider().createSession({
           deviceId: device.id,
@@ -3031,8 +3057,8 @@ export const appRouter = createTRPCRouter({
           serviceType: service.serviceType,
           adminUserId: actor.id,
           connectionMethod: "guacamole",
-          hostname: host,
-          port: service.port,
+          hostname: screen?.hostname ?? host,
+          port: screen?.port ?? service.port,
           password,
           username:
             service.serviceType === "rdp"
@@ -3048,6 +3074,7 @@ export const appRouter = createTRPCRouter({
               .delete(remoteSessions)
               .where(eq(remoteSessions.id, certificateLogin.remoteSessionId))
           }
+          await screen?.undo()
           throw error
         })
 
@@ -3078,11 +3105,11 @@ export const appRouter = createTRPCRouter({
             infrastructureGrantId,
           },
         }
-        const [record] = certificateLogin
+        const [record] = startedRow
           ? await ctx.db
               .update(remoteSessions)
               .set(sessionValues)
-              .where(eq(remoteSessions.id, certificateLogin.remoteSessionId))
+              .where(eq(remoteSessions.id, startedRow.remoteSessionId))
               .returning()
           : await ctx.db
               .insert(remoteSessions)

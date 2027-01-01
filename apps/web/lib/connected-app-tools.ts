@@ -102,6 +102,10 @@ function showWaiting(waiting: { requestId: string; expiresAt: Date }) {
   }
 }
 
+/** For screens that are reached through SSH instead of a VNC port. */
+const SCREEN_TUNNEL_STEPS =
+  "This screen opens through SSH. Get a certificate for the session, then run ssh -N -L 5901:127.0.0.1:5900 on the user's computer with it, as one of ssh_users at the address above, and point the VNC viewer at 127.0.0.1:5901. The certificate can't run commands."
+
 const sshPublicKeyInput = z
   .string()
   .trim()
@@ -353,7 +357,8 @@ export function createConnectedAppServer(
         // The session is open either way, so a certificate that can't be
         // issued is reported next to it.
         let certificates: Record<string, unknown> = {}
-        if (input.ssh_public_key && input.service === "ssh") {
+        const screen = result.devices.some((device) => device.screenTunnel)
+        if (input.ssh_public_key && (input.service === "ssh" || screen)) {
           try {
             certificates = showCertificates(
               await issueSessionSshCertificates(ctx, {
@@ -381,6 +386,7 @@ export function createConnectedAppServer(
             name: device.deviceName,
             reason: device.message,
           })),
+          ...(screen ? { next: SCREEN_TUNNEL_STEPS } : {}),
           ...certificates,
         }
       })
@@ -445,9 +451,11 @@ export function createConnectedAppServer(
             address: device.address,
             port: device.port,
           })),
-          ...(session.canGetCertificate
-            ? { next: "Call get_ssh_certificate if you need a certificate." }
-            : {}),
+          ...(session.devices.some((device) => device.screenTunnel)
+            ? { next: SCREEN_TUNNEL_STEPS }
+            : session.canGetCertificate
+              ? { next: "Call get_ssh_certificate if you need a certificate." }
+              : {}),
         }
       })
   )
@@ -458,7 +466,7 @@ export function createConnectedAppServer(
       {
         title: "Get an SSH certificate",
         description:
-          "Get login certificates for one of the user's own open SSH sessions and a public key. They expire with the session, so ask again after extending it.",
+          "Get login certificates for one of the user's own open SSH sessions, or a VNC session that opens through SSH, and a public key. They expire with the session, so ask again after extending it.",
         inputSchema: z.object({
           session_id: z.string().uuid(),
           ssh_public_key: sshPublicKeyInput,

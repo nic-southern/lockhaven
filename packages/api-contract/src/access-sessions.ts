@@ -23,6 +23,11 @@ import {
   chooseAccessSessionTunnel,
   extendedAccessSessionExpiry,
   resolveAccessSessionMinutes,
+  SCREEN_NEEDS_SSH_MESSAGE,
+  SCREEN_TUNNEL_SSH_PORT,
+  isScreenTunnelSession,
+  screenIsLocalOnly,
+  screenTunnelReady,
   serviceDefaults,
   validateAccessReason,
   type AccessSessionServiceType,
@@ -38,6 +43,7 @@ import type { ApiContext } from "./context"
 import { permissionForServiceType } from "./helpers"
 import { combineConditions, deviceScopeCondition } from "./scope"
 import { resolveSessionAccessGate } from "./session-access-gate"
+import { sshCertificatesConfigured } from "./ssh-certificates"
 import {
   appSessionsNeedApproval,
   requestSessionApproval,
@@ -56,6 +62,8 @@ export type StartAccessSessionInput = {
   minutes?: number
   reason: string
   source: AccessSessionSource
+  /** The caller can open a screen through SSH. */
+  screenTunnel?: boolean
   /** The person said yes to this very request. Never set it from input. */
   approved?: boolean
 }
@@ -120,6 +128,10 @@ async function loadTargetDevices(ctx: ApiContext, target: AccessSessionTarget) {
       siteId: devices.siteId,
       infrastructure: devices.infrastructure,
       requireApproval: sites.requireApproval,
+      sshCertificatesEnabled: devices.sshCertificatesEnabled,
+      sshCertificateStatus: devices.sshCertificateStatus,
+      screenTunnelMode: devices.screenTunnelMode,
+      screenTunnel: devices.screenTunnel,
       vpnIpv4: vpnIdentities.vpnIpv4,
       peerEnabled: vpnIdentities.serverPeerEnabled,
       peerRevokedAt: vpnIdentities.revokedAt,
@@ -149,6 +161,11 @@ async function loadTargetDevices(ctx: ApiContext, target: AccessSessionTarget) {
 
 type TargetDevice = Awaited<ReturnType<typeof loadTargetDevices>>[number]
 type Tunnel = Awaited<ReturnType<typeof ownActiveTunnels>>[number]
+
+/** Opening a screen through SSH needs a certificate, so a signer too. */
+function screenUsesSsh(device: TargetDevice) {
+  return sshCertificatesConfigured() && screenTunnelReady(device)
+}
 
 type PlannedSession = {
   device: TargetDevice
@@ -311,6 +328,11 @@ export async function startAccessSession(
     }
   }
 
+  const throughSsh = (device: TargetDevice) =>
+    input.serviceType === "vnc" &&
+    (input.screenTunnel === true || input.source === "claude") &&
+    screenUsesSsh(device)
+
   const refusal = (device: TargetDevice): string | null => {
     const service = services.get(device.id)
     if (!mayStart(ctx, input.serviceType, device, service?.id)) {
@@ -327,6 +349,13 @@ export async function startAccessSession(
     }
     if (service && !service.enabled) {
       return "This service is turned off for the device."
+    }
+    if (
+      input.serviceType === "vnc" &&
+      screenIsLocalOnly(device) &&
+      !throughSsh(device)
+    ) {
+      return SCREEN_NEEDS_SSH_MESSAGE
     }
     if (!single && device.requireApproval && !device.infrastructure) {
       return "This site approves each session. Start one for this device alone."
@@ -410,8 +439,10 @@ export async function startAccessSession(
   const planned = included.map((device) => ({
     device,
     tunnel,
-    port:
-      services.get(device.id)?.port ?? serviceDefaults[input.serviceType].port,
+    port: throughSsh(device)
+      ? SCREEN_TUNNEL_SSH_PORT
+      : (services.get(device.id)?.port ??
+        serviceDefaults[input.serviceType].port),
   }))
   const expiresAt = new Date(now.getTime() + duration.minutes * 60_000)
   const { groupId } = await insertSessions(ctx, {
@@ -436,6 +467,10 @@ export async function startAccessSession(
       deviceName: device.name,
       address: normalizeVpnIpv4(String(device.vpnIpv4)),
       port,
+      screenTunnel: isScreenTunnelSession({
+        serviceType: input.serviceType,
+        port,
+      }),
     })),
     skipped,
   }
@@ -700,7 +735,9 @@ export async function revealSessionScreenPassword(
       and(
         eq(managementServices.deviceId, input.deviceId),
         eq(managementServices.serviceType, "vnc"),
-        eq(managementServices.port, row.session.port),
+        isScreenTunnelSession(row.session)
+          ? undefined
+          : eq(managementServices.port, row.session.port),
         eq(managementServices.enabled, true)
       )
     )

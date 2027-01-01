@@ -1,10 +1,13 @@
 package agent
 
 import (
+	"strconv"
+
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/collect"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/commands"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/config"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/hub"
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/screen"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/sshcert"
 	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/version"
 )
@@ -80,7 +83,9 @@ func CheckIn(state *config.State) (CheckInResult, error) {
 		req.SerialNumber = serial
 	}
 	if ssh := state.SSHCertificates; ssh != nil && ssh.Status != "" {
-		req.SSHCertificates = &hub.SSHCertificateReport{Status: ssh.Status, Detail: ssh.Detail}
+		req.SSHCertificates = &hub.SSHCertificateReport{
+			Status: ssh.Status, Detail: ssh.Detail, Screen: screenReport(state),
+		}
 	}
 	response, err := client.CheckIn(req)
 	if err != nil {
@@ -124,6 +129,10 @@ func CheckIn(state *config.State) (CheckInResult, error) {
 	// After an update the new agent picks this up on its first check-in.
 	if response.SSHCertificates != nil && host.OSFamily == "linux" && !restartAfterUpdate {
 		next.SSHCertificates = applySSHCertificates(client, *state, *response.SSHCertificates)
+		// The screen leaves the network only while SSH can reach it. The
+		// sharing service reads this and switches by itself.
+		next.ScreenLocal = response.SSHCertificates.Screen == "local" &&
+			next.SSHCertificates != nil && next.SSHCertificates.Screen
 		if _, err := config.Save(next); err != nil {
 			return CheckInResult{}, err
 		}
@@ -148,7 +157,24 @@ func applySSHCertificates(client *hub.Client, state config.State, settings hub.S
 		Enabled:     settings.Enabled,
 		TrustedKeys: settings.TrustedKeys,
 		LoginUsers:  settings.LoginUsers,
+		Screen:      settings.Screen == "tunnel" || settings.Screen == "local",
 	}, state.SSHCertificates)
+}
+
+func screenReport(state *config.State) *hub.ScreenReport {
+	ssh := state.SSHCertificates
+	if ssh == nil || !ssh.Screen {
+		return nil
+	}
+	port, err := strconv.Atoi(ssh.Port)
+	if err != nil {
+		return nil
+	}
+	localOnly := screen.LocalOnly()
+	return &hub.ScreenReport{
+		Port: port, HostKeys: ssh.HostKeys, LocalOnly: localOnly,
+		NoPassword: localOnly && state.ScreenLocal && screen.Managed(),
+	}
 }
 
 // AcceptNewSSHKeys lets the next check-in replace the signing keys this device

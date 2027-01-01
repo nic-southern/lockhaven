@@ -30,6 +30,7 @@ class HubSession {
               name: row["deviceName"] as String? ?? "",
               address: row["address"] as String,
               port: row["port"] as int,
+              throughSsh: row["screenTunnel"] == true,
             ),
         ],
       );
@@ -41,7 +42,10 @@ class HubSession {
 
   /// Names of the VPN profiles that may use it.
   final List<String> tunnels;
-  final List<({String id, String name, String address, int port})> devices;
+  final List<
+    ({String id, String name, String address, int port, bool throughSsh})
+  >
+  devices;
 }
 
 /// Something that waits for the person's answer.
@@ -180,6 +184,7 @@ class Access {
     required this.expiresAt,
     required this.address,
     required this.port,
+    this.throughSsh = false,
   });
 
   final String groupId;
@@ -187,11 +192,15 @@ class Access {
   final String address;
   final int port;
 
+  /// Whether the port is for SSH, which leads on to the screen.
+  final bool throughSsh;
+
   Access until(DateTime end) => Access(
         groupId: groupId,
         expiresAt: end,
         address: address,
         port: port,
+        throughSsh: throughSsh,
       );
 }
 
@@ -325,6 +334,7 @@ class Hub {
       "adminProfileId": tunnelId,
       "minutes": minutes,
       "reason": reason,
+      "screenTunnel": true,
     }) as Map<String, dynamic>;
     if (data["status"] == "pending_approval") throw NeedsApproval();
     final row = (data["devices"] as List<dynamic>).firstOrNull;
@@ -336,6 +346,7 @@ class Hub {
       expiresAt: DateTime.parse(data["expiresAt"] as String),
       address: row["address"] as String,
       port: row["port"] as int,
+      throughSsh: row["screenTunnel"] == true,
     );
   }
 

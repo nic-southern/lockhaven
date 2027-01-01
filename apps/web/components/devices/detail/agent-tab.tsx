@@ -31,6 +31,7 @@ import { usePermissions } from "@/lib/use-permissions"
 
 import { DefinitionList } from "./definition-list"
 import { ModulesCard } from "./modules-card"
+import { ScreenAccessCard } from "./screen-access-card"
 import { SshCertificatesCard } from "./ssh-certificates-card"
 import { type DeviceDetail, useInvalidateDevice } from "./shared"
 
@@ -296,7 +297,10 @@ export function AgentTab({ device }: { device: DeviceDetail }) {
       ) : null}
 
       {tunnelOnly ? null : (
-        <SshCertificatesCard device={device} canUpdate={canUpdate} />
+        <>
+          <SshCertificatesCard device={device} canUpdate={canUpdate} />
+          <ScreenAccessCard device={device} canUpdate={canUpdate} />
+        </>
       )}
 
       {tunnelOnly ? null : <ModulesCard device={device} />}

@@ -87,8 +87,9 @@ case "$cmd" in
           shift 2
           ;;
         --restrict-containers)
-          # Only for hosts whose compose file gives the worker and the session
-          # gateway their own bridges, named lh-probe and lh-gateway.
+          # Only for hosts whose compose file gives the worker, the session
+          # gateway and the screen gateway their own bridges, named lh-probe,
+          # lh-gateway and lh-screen.
           restrict_containers=1
           shift
           ;;
@@ -206,8 +207,9 @@ EOF
       printf '    iifname "wg0" ct state new %s drop\n' "$log_fwd_drop"
       printf '    iifname "wg0" drop\n'
       # Containers have no business on the tunnel, apart from the worker's
-      # service checks.
+      # service checks and the screen gateway's SSH logins.
       if [ -n "$restrict_containers" ]; then
+        printf '    iifname "lh-screen" oifname "wg0" tcp dport 22 accept\n'
         printf '    iifname != "lh-probe" oifname "wg0" counter drop\n'
       fi
       cat <<'EOF'

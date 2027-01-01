@@ -1,11 +1,12 @@
-// Package screen shares the picture on this device's own display. It is only
-// reachable at the device's tunnel address and only with a password that Hub
-// keeps.
+// Package screen shares the picture on this device's own display. It is
+// reachable at the device's tunnel address with a password that Hub keeps, or
+// only from the device itself, where the SSH login takes the password's place.
 package screen
 
 import (
 	"crypto/rand"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -119,8 +120,19 @@ func knownPassword() string {
 	return strings.TrimSpace(string(raw))
 }
 
+// Managed says whether the agent runs this device's screen sharing.
+func Managed() bool { return ownServer() }
+
+// LocalOnly reports a server that only this device itself can reach.
+func LocalOnly() bool {
+	listening := proc.RunDefault("ss", "-ltnH").Stdout
+	return served(listening, true) && !servedByOthers(listening)
+}
+
 // servedByOthers reports a server on the port that other computers can reach.
-func servedByOthers(listening string) bool {
+func servedByOthers(listening string) bool { return served(listening, false) }
+
+func served(listening string, loopback bool) bool {
 	for _, line := range strings.Split(listening, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 4 {
@@ -130,7 +142,8 @@ func servedByOthers(listening string) bool {
 		if err != nil || port != strconv.Itoa(Port) {
 			continue
 		}
-		if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		ip := net.ParseIP(host)
+		if (ip != nil && ip.IsLoopback()) == loopback {
 			return true
 		}
 	}
@@ -204,13 +217,18 @@ func findDisplay() (display, bool) {
 	return pickDisplay(displays, strings.TrimPrefix(strings.TrimSpace(string(active)), "tty"))
 }
 
+// serverArgs shares a display at address, or without a password on the device
+// itself when address is empty.
 func serverArgs(d display, address string) []string {
 	args := []string{
-		"-display", d.name,
-		"-listen", address, "-no6",
+		"-display", d.name, "-no6",
 		"-rfbport", strconv.Itoa(Port),
-		"-passwdfile", passwordFile(),
 		"-forever", "-shared", "-nolookup", "-noxdamage", "-quiet",
+	}
+	if address == "" {
+		args = append(args, "-listen", "127.0.0.1", "-nopw")
+	} else {
+		args = append(args, "-listen", address, "-passwdfile", passwordFile())
 	}
 	if d.auth != "" {
 		args = append(args, "-auth", d.auth)
@@ -229,14 +247,50 @@ func Run() error {
 	}
 }
 
-func shareOnce() error {
+// listenAddress is empty when the screen stays on the device.
+func listenAddress() (string, error) {
 	state, _, err := config.Load()
 	if err != nil {
-		return fmt.Errorf("This device is not enrolled yet.")
+		return "", fmt.Errorf("This device is not enrolled yet.")
+	}
+	if state.ScreenLocal {
+		return "", nil
 	}
 	address, _, _ := strings.Cut(state.VpnIPv4, "/")
 	if ip := net.ParseIP(address); ip == nil {
-		return fmt.Errorf("This device has no tunnel address.")
+		return "", fmt.Errorf("This device has no tunnel address.")
+	}
+	return address, nil
+}
+
+// relay also offers the screen on the device itself, which is where SSH logins
+// look for it. The screen still asks for its password.
+func relay(listener net.Listener, address string) {
+	for {
+		in, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer in.Close()
+			out, err := net.DialTimeout("tcp", address, 5*time.Second)
+			if err != nil {
+				return
+			}
+			defer out.Close()
+			go func() {
+				_, _ = io.Copy(out, in)
+				_ = out.Close()
+			}()
+			_, _ = io.Copy(in, out)
+		}()
+	}
+}
+
+func shareOnce() error {
+	address, err := listenAddress()
+	if err != nil {
+		return err
 	}
 	current, ok := findDisplay()
 	if !ok {
@@ -249,6 +303,13 @@ func shareOnce() error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	if address != "" {
+		port := strconv.Itoa(Port)
+		if listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port)); err == nil {
+			defer listener.Close()
+			go relay(listener, net.JoinHostPort(address, port))
+		}
+	}
 	ended := make(chan error, 1)
 	go func() { ended <- cmd.Wait() }()
 	for {
@@ -256,7 +317,11 @@ func shareOnce() error {
 		case err := <-ended:
 			return err
 		case <-time.After(checkEvery):
-			if next, ok := findDisplay(); !ok || next != current {
+			moved := false
+			if now, err := listenAddress(); err == nil {
+				moved = now != address
+			}
+			if next, ok := findDisplay(); !ok || next != current || moved {
 				_ = cmd.Process.Kill()
 				<-ended
 				return nil

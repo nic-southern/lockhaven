@@ -13,6 +13,7 @@ import {
 import {
   ACCESS_SESSION_MAX_DEVICES,
   accessSessionServiceTypeSchema,
+  isScreenTunnelSession,
 } from "@nms/shared"
 import { normalizeVpnIpv4 } from "@nms/vpn"
 
@@ -116,6 +117,8 @@ export const accessSessionsRouter = createTRPCRouter({
             deviceName: string
             address: string
             port: number
+            /** The port is for SSH, which leads on to the screen. */
+            screenTunnel: boolean
           }>
         }
       >()
@@ -153,7 +156,7 @@ export const accessSessionsRouter = createTRPCRouter({
         }
         if (
           isOwn &&
-          session.serviceType === "ssh" &&
+          (session.serviceType === "ssh" || isScreenTunnelSession(session)) &&
           row.sshCertificatesEnabled &&
           certificatesConfigured
         ) {
@@ -167,6 +170,7 @@ export const accessSessionsRouter = createTRPCRouter({
             deviceName: row.deviceName,
             address: normalizeVpnIpv4(String(row.vpnIpv4)),
             port: session.port,
+            screenTunnel: isScreenTunnelSession(session),
           })
         }
       }
@@ -180,6 +184,7 @@ export const accessSessionsRouter = createTRPCRouter({
         adminProfileId: z.string().uuid().optional(),
         minutes: z.number().int().positive().optional(),
         reason: z.string().max(500),
+        screenTunnel: z.boolean().optional(),
       })
     )
     .mutation(({ ctx, input }) =>

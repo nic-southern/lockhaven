@@ -59,8 +59,8 @@ export type SshCertificateRequest = {
   sourceAddresses: string[]
   /** Runs this instead of whatever the client asks for. */
   forceCommand?: string
-  /** Interactive use: terminal and port forwarding. */
-  interactive: boolean
+  /** What the login may do: a terminal and forwarding, forwarding, or neither. */
+  allow: "terminal" | "forwarding" | "nothing"
 }
 
 export function writeSshString(value: Buffer | string) {
@@ -306,9 +306,12 @@ export async function signSshUserCertificate(
       })
     ),
     writeSshString(
-      request.interactive
-        ? options({ "permit-port-forwarding": null, "permit-pty": null })
-        : ""
+      request.allow === "nothing"
+        ? ""
+        : options({
+            "permit-port-forwarding": null,
+            ...(request.allow === "terminal" ? { "permit-pty": null } : {}),
+          })
     ),
     writeSshString(""),
     writeSshString(Buffer.from(authorityBlob, "base64")),

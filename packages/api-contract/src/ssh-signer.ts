@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull } from "drizzle-orm"
+import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm"
 
 import {
   accessSessions,
@@ -14,9 +14,12 @@ import {
   type SshCertificateAuthority,
 } from "@nms/remote-access"
 import {
+  isScreenTunnelSession,
   SSH_BROWSER_CERTIFICATE_MINUTES,
+  SSH_SCREEN_CERTIFICATE_MINUTES,
   SSH_TEST_CERTIFICATE_MINUTES,
   sshDevicePrincipal,
+  sshScreenPrincipal,
   type SshSignRequest,
   type SshSignResponse,
   type SshTrust,
@@ -53,6 +56,8 @@ type Grant = {
   validBefore: Date
   sourceAddresses: string[]
   forceCommand?: string
+  /** Only opens the screen. The device holds such a login to that. */
+  screen?: boolean
 }
 
 export function sshTrust(settings: SshSignerSettings): SshTrust {
@@ -76,10 +81,13 @@ async function accessGrant(
   request: Extract<SshSignRequest, { kind: "access" }>,
   now: Date
 ): Promise<Grant> {
-  const rows = await db
+  const live = await db
     .select({
       deviceId: accessSessions.deviceId,
       expiresAt: accessSessions.expiresAt,
+      serviceType: accessSessions.serviceType,
+      port: accessSessions.port,
+      screenTunnelMode: devices.screenTunnelMode,
       email: user.email,
     })
     .from(accessSessions)
@@ -89,7 +97,7 @@ async function accessGrant(
       and(
         eq(accessSessions.groupId, request.groupId),
         eq(accessSessions.userId, request.userId),
-        eq(accessSessions.serviceType, "ssh"),
+        inArray(accessSessions.serviceType, ["ssh", "vnc"]),
         eq(accessSessions.status, "active"),
         gt(accessSessions.expiresAt, now),
         eq(devices.sshCertificatesEnabled, true),
@@ -97,6 +105,11 @@ async function accessGrant(
         isNull(user.disabledAt)
       )
     )
+  const rows = live.filter(
+    (row) =>
+      row.serviceType === "ssh" ||
+      (isScreenTunnelSession(row) && row.screenTunnelMode !== "off")
+  )
   const [first] = rows
   if (!first) throw new SshSignRefusal("No live session covers these devices")
   return {
@@ -106,14 +119,16 @@ async function accessGrant(
       Math.min(...rows.map((row) => row.expiresAt.getTime()))
     ),
     sourceAddresses: [],
+    screen: rows.some((row) => row.serviceType === "vnc"),
   }
 }
 
 async function browserGrant(
   db: ApiContext["db"],
-  request: Extract<SshSignRequest, { kind: "browser" }>,
+  request: Extract<SshSignRequest, { kind: "browser" | "browser_screen" }>,
   now: Date
 ): Promise<Grant> {
+  const screen = request.kind === "browser_screen"
   const [row] = await db
     .select({ deviceId: remoteSessions.deviceId, email: user.email })
     .from(remoteSessions)
@@ -132,7 +147,8 @@ async function browserGrant(
           remoteSessions.startedAt,
           new Date(now.getTime() - BROWSER_REQUEST_WINDOW_MS)
         ),
-        eq(managementServices.serviceType, "ssh"),
+        eq(managementServices.serviceType, screen ? "vnc" : "ssh"),
+        screen ? ne(devices.screenTunnelMode, "off") : undefined,
         eq(managementServices.deviceId, remoteSessions.deviceId),
         eq(devices.sshCertificatesEnabled, true),
         eq(user.status, "active"),
@@ -144,9 +160,14 @@ async function browserGrant(
     deviceIds: [row.deviceId],
     keyId: keyId("browser", request.remoteSessionId, row.email),
     validBefore: new Date(
-      now.getTime() + SSH_BROWSER_CERTIFICATE_MINUTES * 60_000
+      now.getTime() +
+        (screen
+          ? SSH_SCREEN_CERTIFICATE_MINUTES
+          : SSH_BROWSER_CERTIFICATE_MINUTES) *
+          60_000
     ),
     sourceAddresses: [],
+    screen,
   }
 }
 
@@ -186,7 +207,7 @@ export async function signSshRequest(
   const grant =
     request.kind === "access"
       ? await accessGrant(db, request, now)
-      : request.kind === "browser"
+      : request.kind === "browser" || request.kind === "browser_screen"
         ? await browserGrant(db, request, now)
         : await deviceTestGrant(db, request, now)
 
@@ -204,7 +225,9 @@ export async function signSshRequest(
     const issued = await signSshUserCertificate(settings.authority, {
       publicKey: request.publicKey,
       keyId: grant.keyId,
-      principals: deviceIds.map(sshDevicePrincipal),
+      principals: deviceIds.map(
+        grant.screen ? sshScreenPrincipal : sshDevicePrincipal
+      ),
       validAfter: new Date(now.getTime() - CLOCK_ALLOWANCE_MS),
       validBefore: grant.validBefore,
       sourceAddresses:
@@ -212,7 +235,11 @@ export async function signSshRequest(
           ? grant.sourceAddresses
           : settings.sourceAddresses,
       forceCommand: grant.forceCommand,
-      interactive: !grant.forceCommand,
+      allow: grant.screen
+        ? "forwarding"
+        : grant.forceCommand
+          ? "nothing"
+          : "terminal",
     })
     fingerprint = issued.fingerprint
     certificates.push({
