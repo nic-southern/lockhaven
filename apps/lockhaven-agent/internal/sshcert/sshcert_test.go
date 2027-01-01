@@ -133,7 +133,7 @@ func TestSetsUpAndProvesLogin(t *testing.T) {
 		t.Fatalf("principal %q", raw)
 	}
 	want := "lockhaven/principals/root lockhaven/principals/tech lockhaven/trusted_user_ca_keys sshd_config.d/50-lockhaven-certificates.conf"
-	if got := s.files(); got != want {
+	if got := filepath.ToSlash(s.files()); got != want {
 		t.Fatalf("files %q", got)
 	}
 

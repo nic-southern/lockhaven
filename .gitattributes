@@ -1,0 +1,2 @@
+# Packed into the Debian package as they are, also when built on Windows.
+apps/lockhaven-agent/cmd/package-deb/files/** text eol=lf

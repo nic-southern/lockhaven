@@ -168,3 +168,5 @@ if ($script:failed.Count -gt 0) {
     Select-Object -Last 60 | ForEach-Object Line
   throw "$($script:failed.Count) checks failed."
 }
+# Otherwise the last refused login decides how this script ends.
+exit 0
