@@ -57,7 +57,8 @@ export function createPrivateApi(options: {
   const server = createServer((request, response) => {
     answer(request)
       .catch((error: unknown) => {
-        console.error(`[${options.name}] failed`, {
+        console.error("[private-api] failed", {
+          service: options.name,
           reason: error instanceof Error ? error.name : "unknown",
         })
         return { status: 500, body: { error: "failed" } }
