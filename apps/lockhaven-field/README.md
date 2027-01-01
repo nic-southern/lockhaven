@@ -24,7 +24,7 @@ Console: **Settings → Labels → Field app**.
 
 That workflow uploads GitHub Actions artifacts named
 `lockhaven-field-macos`, `lockhaven-field-linux`, and `lockhaven-field-windows`.
-Hub CI on `main` reuses the newest of those artifacts so a Hub-only change
+The Deploy workflow reuses the newest of those artifacts so a Hub-only change
 does not drop Field downloads.
 
 ### Warehouse Mac (download)

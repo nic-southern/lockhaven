@@ -9,21 +9,28 @@
 ## Production Deploy
 
 Lockhaven has two host deployment paths, plus a **manual** GitHub Actions
-deploy after images publish to GHCR.
+workflow that builds the images and deploys them.
 
 ### Manual deploy from GitHub Actions
 
-On every successful `main` push, CI publishes `lockhaven-web` and
-`lockhaven-worker` to GHCR. Field desktop is a separate workflow
-(**Actions → Field desktop**); it is not part of PR CI. When that
-workflow runs on `main` it republishes `lockhaven-web` with new Field
-installers. Hub-only CI reuses the newest Field packages built from `main`
-so downloads stay in the image; packages from other branches are ignored.
-GitHub deletes them after 90 days, so run **Field desktop** on `main` before
-then. Production is **not** updated automatically.
-When you are ready, run the **Deploy** workflow (Actions → Deploy → Run
-workflow) and type `deploy` to confirm. The run then waits until a reviewer of
-the `production` environment approves it. That job connects through SSM, syncs
+CI tests every pull request and every `main` push. It doesn't build container
+images, and production is **not** updated automatically. When you are ready, run
+the **Deploy** workflow on `main` (Actions → Deploy → Run workflow) and type
+`deploy` to confirm. The run:
+
+1. Waits for CI to pass on that commit, and stops if CI failed or was cancelled.
+2. Builds `lockhaven-web` and `lockhaven-worker` and publishes them to GHCR,
+   tagged `main` and with the commit.
+3. Waits until a reviewer of the `production` environment approves it.
+4. Updates the hub.
+
+Field desktop is a separate workflow (**Actions → Field desktop**); it is not
+part of PR CI. Deploy puts the newest Field packages built from `main` into
+`lockhaven-web`; packages from other branches are ignored. To publish new Field
+installers, run **Field desktop** on `main`, then **Deploy**. GitHub deletes the
+packages after 90 days, so run **Field desktop** on `main` before then.
+
+The last step connects through SSM, syncs
 `deploy/production.compose.yml` plus the host helpers in `infra/systemd/`
 (`vpnctl` and `install-flow-logging.sh`), pulls the new images, runs
 migrations, and restarts the stack via
@@ -198,8 +205,8 @@ See [Single sign-on](sso.md).
 
 - Use the published Lockhaven images, or build and push your own customized web
   and worker images.
-- Prefer the manual Deploy workflow after `main` publishes, or pull and
-  restart Docker Compose manually.
+- Prefer the manual Deploy workflow, or pull and restart Docker Compose
+  manually.
 - Run database migrations through the worker image after each deploy.
 - Over the tunnel, the hub itself answers only on ports 80 and 443. Manage the
   host with SSM or SSH from outside the tunnel.

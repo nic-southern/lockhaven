@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy the newest GitHub Actions Field packages into Hub's /install tree.
-# Used by main CI so lockhaven-web keeps serving Field downloads without
+# Used by the Deploy workflow so lockhaven-web keeps serving Field downloads without
 # waiting on a Flutter build in this run. Only packages from a successful run
 # on this repository's main branch are used.
 set -euo pipefail

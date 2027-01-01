@@ -1,5 +1,6 @@
 # Field desktop is not part of PR / main CI. Run this when the Flutter
 # app itself changed, or when Console should get new Field downloads.
+# The next Deploy puts the newest packages from main into lockhaven-web.
 name: Field desktop
 
 on:
@@ -124,50 +125,3 @@ jobs:
           name: lockhaven-field-${{ matrix.target }}
           path: dist/field/lockhaven-field-*
           if-no-files-found: error
-
-  publish-web:
-    name: publish-web (Field installers)
-    needs:
-      - flutter-field
-    if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Download Field desktop artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: lockhaven-field-*
-          path: apps/web/public/install
-          merge-multiple: true
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compute image metadata
-        id: meta
-        run: |
-          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER}/lockhaven-web" >> "$GITHUB_OUTPUT"
-          echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: apps/web/Dockerfile
-          push: true
-          secrets: |
-            agent_release_key=${{ secrets.AGENT_RELEASE_KEY }}
-          platforms: linux/amd64
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: |
-            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha }}
-            ${{ steps.meta.outputs.image }}:main
