@@ -1,7 +1,7 @@
 # Connected apps
 
 An assistant such as Claude can start, extend and end timed sessions for the
-person who connected it, and manage their assets. It works as that person: the same devices, roles,
+person who connected it, and manage their assets and risks. It works as that person: the same devices, roles,
 reasons, time limits and site approvals apply, and each session is recorded as
 started from Claude.
 
@@ -39,16 +39,29 @@ Inventory tools are a separate permission, listed on the page where you choose
 | `rename_devices`                                 | Sets display names, by hostname or id       |
 | `list_assets`, `get_asset`                       | Searches and reads assets                   |
 | `create_asset`, `update_asset`                   | Adds or changes an asset                    |
+| `update_assets`                                  | Sets the same values on several assets      |
 | `link_asset`                                     | Links an asset to its device, or unlinks it |
 | `list_hardware_models`                           | Lists models with their costs and lifetime  |
 | `create_hardware_model`, `update_hardware_model` | Adds or changes a model                     |
 
-An app that was connected before these tools existed doesn't get them until you
-disconnect it and connect it again. No tool deletes an asset; set its status to
-retired or disposed, or delete it in the Console.
+Risk tools are a third permission, on the same page. They work only for
+organization administrators:
 
-**Approve each session** covers sessions only. Changes to names, assets and
-models happen right away and are in the activity log.
+| Tool                         | Does                                             |
+| ---------------------------- | ------------------------------------------------ |
+| `list_risks`                 | Lists the risk register with its worked-out ALEs |
+| `create_risk`, `update_risk` | Adds or changes a risk                           |
+
+Every estimate needs a source, and a changed estimate needs a new one. The app is
+told to ask you for both and never to make them up, but it is still worth
+checking what it wrote before you use a figure in a report.
+
+An app that was connected before these tools existed doesn't get them until you
+disconnect it and connect it again. No tool deletes an asset or a risk. Set
+the status to retired, disposed or closed, or delete it in the Console.
+
+**Approve each session** covers sessions only. Changes to names, assets,
+models and risks happen right away and are in the activity log.
 
 ## Approve each session
 

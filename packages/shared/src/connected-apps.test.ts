@@ -55,17 +55,22 @@ test("only exact scope names count as asked for", () => {
   assert.deepEqual(requestedAppScopes("remote_sessions offline_access"), {
     sessions: true,
     inventory: false,
+    risks: false,
   })
   assert.deepEqual(requestedAppScopes("remote_sessions inventory"), {
     sessions: true,
     inventory: true,
+    risks: false,
   })
+  assert.equal(requestedAppScopes("remote_sessions risks").risks, true)
   assert.deepEqual(requestedAppScopes("inventory_read"), {
     sessions: false,
     inventory: false,
+    risks: false,
   })
   assert.deepEqual(requestedAppScopes(null), {
     sessions: false,
     inventory: false,
+    risks: false,
   })
 })

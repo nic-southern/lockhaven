@@ -11,8 +11,8 @@ can, and stops working if that person is suspended. Choose one organization and
 only the permissions the other system needs. To keep device names in sync, that
 is **View devices** and **Update devices**.
 
-`Update devices` also covers changing assets. Hardware models need **Manage
-organization**.
+`Update devices` also covers changing assets. Changing hardware models, and
+anything to do with risks, needs **Manage organization**.
 
 ## Keep device names in sync
 
@@ -57,12 +57,42 @@ the other system sends a different one. To rename a single device, send
 | `GET /assets`, `GET /assets/{id}`        | Lists or reads assets       |
 | `POST /assets`                           | Adds an asset               |
 | `PATCH /assets/{id}`                     | Changes the fields you send |
+| `POST /assets/bulk`                      | Sets values on many assets  |
 | `GET /device-models?organizationId={id}` | Lists hardware models       |
 | `POST /device-models`                    | Adds a hardware model       |
 | `PATCH /device-models/{id}`              | Changes the fields you send |
 
 `POST /assets` updates the existing asset if its tag or serial is already in
 use. Costs are text with up to two decimals, such as `"499.00"`.
+
+`annualCost` is the yearly running cost. Set it on the model, and on an asset
+only where it differs. `endOfSupportOn` on a model is when its maker stops
+supporting it.
+
+`POST /assets/bulk` takes `ids` (up to 500, all in one organization) and the
+fields to set, such as `{"ids": ["..."], "purchaseDate": "2026-05-01"}`. It
+changes all of them or none.
+
+## Risks
+
+| Request                          | Does                                      |
+| -------------------------------- | ----------------------------------------- |
+| `GET /risks?organizationId={id}` | Lists risks with their figures and totals |
+| `GET /risks/{id}`                | Reads one risk                            |
+| `POST /risks`                    | Adds a risk                               |
+| `PATCH /risks/{id}`              | Changes the fields you send               |
+
+The figures (AV, SLE, ARO and ALE) are worked out as described under
+[Risk register](reporting.md#risk-register). If an input is missing, the figures
+that depend on it are `null` and `figures.missing` names what is needed.
+
+Send each estimate with its source, one of `history`, `vendor`, `published` or
+`judgement`: `exposureFactorPercent` with `exposureFactorSource`, and
+`eventCount` and `eventYears` with `eventSource`. An asset value entered by hand
+needs `manualValueNote`, and figures after treatment need `treatedNote`.
+Changing an estimate needs its source again, because the old one explained the
+old figure. Risks can't be deleted here. Set `status` to `closed`, or delete
+them in the Console.
 
 ## Limits
 

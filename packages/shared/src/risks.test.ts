@@ -7,8 +7,10 @@ import {
   assetsInRiskScope,
   calculateRisk,
   formatRiskCsv,
+  mergeRiskChanges,
   riskCreateSchema,
   summarizeRisks,
+  unknownRiskFields,
   type RiskCalculationInput,
 } from "./risks"
 
@@ -234,4 +236,55 @@ test("parseAssetBulkCsv reports only the columns a file has", () => {
   assert.equal(result.rows[0].retireAfterMonths, 60)
   assert.equal(result.rows[0].status, null)
   assert.equal(result.errors.length, 1)
+})
+
+test("mergeRiskChanges keeps the rest and wants a source for a new figure", () => {
+  const { organizationId: _organizationId, ...current } =
+    riskCreateSchema.parse({
+      organizationId,
+      title: "Example",
+      owner: "Ops",
+      valueBasis: "manual",
+      manualValue: "50.00",
+      manualValueNote: "invoice",
+      exposureFactorPercent: 50,
+      exposureFactorSource: "vendor",
+      exposureFactorNote: "their datasheet",
+    })
+
+  const status = mergeRiskChanges(current, { status: "accepted" })
+  assert.deepEqual(status, {
+    ok: true,
+    fields: { ...current, status: "accepted" },
+  })
+  // The same amount written another way isn't a new estimate.
+  const same = mergeRiskChanges(current, { manualValue: "50" })
+  assert.ok(same.ok && same.fields.manualValueNote === "invoice")
+
+  for (const changes of [
+    { exposureFactorPercent: 20 },
+    { manualValue: "60" },
+    { eventCount: 1, eventYears: 5 },
+    { treatedEventCount: 1, treatedEventYears: 5 },
+  ]) {
+    const result = mergeRiskChanges(current, changes)
+    assert.ok(
+      !result.ok && /^Say where the new /.test(result.message),
+      JSON.stringify(changes)
+    )
+  }
+
+  const changed = mergeRiskChanges(current, {
+    exposureFactorPercent: 20,
+    exposureFactorSource: "history",
+  })
+  assert.ok(changed.ok && changed.fields.exposureFactorNote === null)
+  const cleared = mergeRiskChanges(current, { exposureFactorPercent: null })
+  assert.ok(cleared.ok && cleared.fields.exposureFactorSource === null)
+})
+
+test("unknownRiskFields catches typos", () => {
+  assert.deepEqual(unknownRiskFields({ title: "x", exposureFactor: 5 }), [
+    "exposureFactor",
+  ])
 })

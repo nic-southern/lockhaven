@@ -36,6 +36,16 @@ export type RestV1Caller = {
     byId: (input: { id: string }) => Promise<unknown>
     create: (input: unknown) => Promise<unknown>
     update: (input: unknown) => Promise<unknown>
+    bulkUpdate: (input: unknown) => Promise<unknown>
+  }
+  risks: {
+    list: (input: { organizationId: string }) => Promise<unknown>
+    byId: (input: { id: string }) => Promise<unknown>
+    create: (input: unknown) => Promise<unknown>
+    patch: (input: {
+      id: string
+      changes: Record<string, unknown>
+    }) => Promise<unknown>
   }
   deviceModels: {
     list: (input: { organizationId: string }) => Promise<unknown>
@@ -120,7 +130,7 @@ export function httpStatusForTrpcCode(code: string) {
   }
 }
 
-function invalidInputMessage(error: ZodError) {
+export function invalidInputMessage(error: ZodError) {
   const [issue] = error.issues
   if (!issue) return "Request failed"
   const field = issue.path.join(".")
@@ -342,6 +352,48 @@ export async function dispatchRestV1(options: {
       id: path[1],
     })
     return { status: 200, body: asset }
+  }
+
+  if (
+    method === "POST" &&
+    path.length === 2 &&
+    path[0] === "assets" &&
+    path[1] === "bulk"
+  ) {
+    const result = await options.caller.assets.bulkUpdate(options.body ?? {})
+    return { status: 200, body: result }
+  }
+
+  if (path[0] === "risks" && path.length === 1) {
+    if (method === "GET") {
+      const organizationId = options.searchParams.get("organizationId") ?? ""
+      const register = await options.caller.risks.list({ organizationId })
+      return { status: 200, body: register }
+    }
+    if (method === "POST") {
+      const created = jsonObject(
+        await options.caller.risks.create(options.body ?? {})
+      )
+      const risk = await options.caller.risks.byId({ id: String(created?.id) })
+      return { status: 201, body: risk }
+    }
+  }
+
+  if (
+    path[0] === "risks" &&
+    path.length === 2 &&
+    path[1] &&
+    isUuid(path[1]) &&
+    (method === "GET" || method === "PATCH")
+  ) {
+    const id = path[1]
+    if (method === "PATCH") {
+      await options.caller.risks.patch({
+        id,
+        changes: jsonObject(options.body) ?? {},
+      })
+    }
+    return { status: 200, body: await options.caller.risks.byId({ id }) }
   }
 
   if (method === "GET" && path.length === 1 && path[0] === "device-models") {

@@ -17,6 +17,7 @@ import { resolveAdminPrincipalById } from "@nms/auth/server"
 import { db } from "@nms/db/client"
 import {
   CONNECTED_APP_INVENTORY_SCOPE,
+  CONNECTED_APP_RISKS_SCOPE,
   CONNECTED_APP_SCOPE,
   requestedAppScopes,
 } from "@nms/shared"
@@ -66,15 +67,20 @@ const handle = resource
         const actor = await resolveAdminPrincipalById(userId)
         if (!actor) return connectionEnded()
 
-        // Connections made before inventory access existed don't include it.
-        const inventory =
-          requestedAppScopes(String(claims.scope ?? "")).inventory &&
-          (await appConnectionIsLive({
+        // Connections made before these existed don't include them.
+        const requested = requestedAppScopes(String(claims.scope ?? ""))
+        const stillAllowed = (asked: boolean, scope: string) =>
+          asked &&
+          appConnectionIsLive({
             userId,
             clientId,
             issuedAt: claims.iat ?? 0,
-            scope: CONNECTED_APP_INVENTORY_SCOPE,
-          }))
+            scope,
+          })
+        const [inventory, risks] = await Promise.all([
+          stillAllowed(requested.inventory, CONNECTED_APP_INVENTORY_SCOPE),
+          stillAllowed(requested.risks, CONNECTED_APP_RISKS_SCOPE),
+        ])
 
         const limited = await enforceRateLimit(
           `connected-app:${userId}`,
@@ -92,7 +98,7 @@ const handle = resource
                 request: requestInfoFromHeaders(request.headers),
               },
               getServerProductName(),
-              { inventory }
+              { inventory, risks }
             ),
           { responseMode: "json", maxRequestBodySize: MAX_BODY_BYTES }
         )
@@ -101,7 +107,11 @@ const handle = resource
       {
         resource,
         requiredScopes: [CONNECTED_APP_SCOPE],
-        challengeScopes: [CONNECTED_APP_SCOPE, CONNECTED_APP_INVENTORY_SCOPE],
+        challengeScopes: [
+          CONNECTED_APP_SCOPE,
+          CONNECTED_APP_INVENTORY_SCOPE,
+          CONNECTED_APP_RISKS_SCOPE,
+        ],
       }
     )
   : null

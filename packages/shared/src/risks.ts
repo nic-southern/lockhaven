@@ -187,6 +187,84 @@ export const riskUpdateSchema = riskFields
   .extend({ id: z.string().uuid() })
   .superRefine(checkRisk)
 
+type RiskEstimate = {
+  values: (keyof RiskFields)[]
+  source: keyof RiskFields | null
+  note: keyof RiskFields
+  label: string
+}
+const riskEstimates: RiskEstimate[] = [
+  {
+    values: ["manualValue"],
+    source: null,
+    note: "manualValueNote",
+    label: "asset value",
+  },
+  {
+    values: ["exposureFactorPercent"],
+    source: "exposureFactorSource",
+    note: "exposureFactorNote",
+    label: "exposure factor",
+  },
+  {
+    values: ["eventCount", "eventYears"],
+    source: "eventSource",
+    note: "eventNote",
+    label: "event rate",
+  },
+  {
+    values: [
+      "treatedExposureFactorPercent",
+      "treatedEventCount",
+      "treatedEventYears",
+    ],
+    source: null,
+    note: "treatedNote",
+    label: "figures after treatment",
+  },
+]
+
+export type RiskChanges = Partial<Record<keyof RiskFields, unknown>>
+
+/** Names of fields a risk doesn't have, so a typo isn't silently ignored. */
+export function unknownRiskFields(changes: Record<string, unknown>) {
+  return Object.keys(changes).filter((key) => !(key in riskFields.shape))
+}
+
+/**
+ * Lays a few changed fields over a stored risk. A changed estimate has to come
+ * with its own source: the old one explained the old figure.
+ */
+export function mergeRiskChanges(
+  current: RiskFields,
+  changes: RiskChanges
+): { ok: true; fields: RiskChanges } | { ok: false; message: string } {
+  const fields: RiskChanges = {}
+  for (const key of Object.keys(riskFields.shape) as (keyof RiskFields)[]) {
+    fields[key] = changes[key] === undefined ? current[key] : changes[key]
+  }
+  const same = (key: keyof RiskFields) => {
+    const before = current[key]
+    const after = fields[key]
+    if (before === null || after === null) return before === after
+    return Number(before) === Number(after)
+  }
+  for (const { values, source, note, label } of riskEstimates) {
+    if (values.every(same)) continue
+    const cleared = values.every((key) => fields[key] === null)
+    const basis = source ?? note
+    if (!cleared && changes[basis] === undefined) {
+      return {
+        ok: false,
+        message: `Say where the new ${label} came from (${basis}).`,
+      }
+    }
+    if (source && changes[source] === undefined) fields[source] = null
+    if (changes[note] === undefined) fields[note] = null
+  }
+  return { ok: true, fields }
+}
+
 export type RiskCalculationInput = Pick<
   RiskFields,
   | "valueBasis"

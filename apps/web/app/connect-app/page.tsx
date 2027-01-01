@@ -85,6 +85,12 @@ function ConnectApp() {
               where your role allows it
             </li>
           ) : null}
+          {scopes.risks ? (
+            <li>
+              Read, add and change risks in the risk register, if you administer
+              the organization
+            </li>
+          ) : null}
         </ul>
         <p className="text-muted-foreground">
           It never receives passwords or keys. Sessions have a time limit, and

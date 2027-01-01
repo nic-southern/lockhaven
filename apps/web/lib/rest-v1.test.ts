@@ -108,6 +108,28 @@ function caller(calls: string[]): RestV1Caller {
         calls.push(`assets.update:${JSON.stringify(input)}`)
         return { id: assetId }
       },
+      async bulkUpdate(input) {
+        calls.push(`assets.bulkUpdate:${JSON.stringify(input)}`)
+        return { updated: 1 }
+      },
+    },
+    risks: {
+      async list(input) {
+        calls.push(`risks.list:${input.organizationId}`)
+        return { items: [] }
+      },
+      async byId(input) {
+        calls.push(`risks.byId:${input.id}`)
+        return { id: input.id }
+      },
+      async create() {
+        calls.push("risks.create")
+        return { id: assetId }
+      },
+      async patch(input) {
+        calls.push(`risks.patch:${JSON.stringify(input)}`)
+        return {}
+      },
     },
     deviceModels: {
       async list(input) {
@@ -256,6 +278,30 @@ test("names and inventory can be changed", async () => {
   ])
 })
 
+test("risks and several assets can be changed", async () => {
+  const calls: string[] = []
+  const restCaller = caller(calls)
+  const bulk = { ids: [assetId], annualCost: "12.00" }
+  await roundTrip("POST", ["assets", "bulk"], restCaller, bulk)
+  await roundTrip("GET", ["risks"], restCaller)
+  const created = await roundTrip("POST", ["risks"], restCaller, {})
+  assert.equal(created.status, 201)
+  const changed = await roundTrip("PATCH", ["risks", assetId], restCaller, {
+    owner: "Ops",
+  })
+  assert.deepEqual(changed, { status: 200, body: { id: assetId } })
+  const removed = await roundTrip("DELETE", ["risks", assetId], restCaller)
+  assert.equal(removed.status, 404)
+  assert.deepEqual(calls, [
+    `assets.bulkUpdate:${JSON.stringify(bulk)}`,
+    "risks.list:",
+    "risks.create",
+    `risks.byId:${assetId}`,
+    `risks.patch:{"id":"${assetId}","changes":{"owner":"Ops"}}`,
+    `risks.byId:${assetId}`,
+  ])
+})
+
 test("renaming a device can't change anything else about it", async () => {
   const calls: string[] = []
   for (const body of [
@@ -307,6 +353,9 @@ test("OpenAPI document covers each REST resource", () => {
     "/activity",
     "/assets",
     "/assets/{id}",
+    "/assets/bulk",
+    "/risks",
+    "/risks/{id}",
     "/openapi.json",
   ]) {
     assert.ok(path in restV1OpenApi.paths, `missing ${path}`)
