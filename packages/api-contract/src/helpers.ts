@@ -109,3 +109,16 @@ export function requireVpnServerConfig() {
     serverIp,
   }
 }
+
+/** True for a duplicate key, including when the error is wrapped. */
+export function isUniqueViolation(error: unknown) {
+  const seen = new Set<unknown>()
+  let current: unknown = error
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current)
+    const record = current as { code?: unknown; cause?: unknown }
+    if (record.code === "23505") return true
+    current = record.cause
+  }
+  return false
+}
