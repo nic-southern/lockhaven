@@ -54,8 +54,11 @@ func TestHardwareSerialUsesEnvOverride(t *testing.T) {
 	if got := HardwareSerial(); got != "CAB-SERIAL-99" {
 		t.Fatalf("got %q", got)
 	}
+	// Some test computers have a real one to fall back to.
+	t.Setenv("LOCKHAVEN_SERIAL_NUMBER", "")
+	own := HardwareSerial()
 	t.Setenv("LOCKHAVEN_SERIAL_NUMBER", "To be filled by O.E.M.")
-	if got := HardwareSerial(); got != "" {
+	if got := HardwareSerial(); got != own {
 		t.Fatalf("placeholder env must be ignored, got %q", got)
 	}
 }

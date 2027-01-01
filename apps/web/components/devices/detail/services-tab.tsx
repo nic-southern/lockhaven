@@ -169,7 +169,11 @@ export function ServicesTab({ device }: { device: DeviceDetail }) {
       })
       return
     }
-    setCredential.mutate({ id: dialog.service.id, password: values.password })
+    setCredential.mutate({
+      id: dialog.service.id,
+      password: values.password,
+      username: values.username,
+    })
   }
 
   const services = device.services

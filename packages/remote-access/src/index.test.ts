@@ -252,6 +252,8 @@ test("provisions an RDP connection through Guacamole", async () => {
     connectionMethod: "guacamole",
     hostname: "10.80.0.30",
     port: 3389,
+    username: "CORP\\alex",
+    password: "example-password",
     launchId: "launch-3",
   })
 
@@ -271,6 +273,18 @@ test("provisions an RDP connection through Guacamole", async () => {
       String(entry.text).includes("'create-drive-path', 'true'")
     )
   )
+  // Windows signs its own certificate, so the gateway must not insist on one.
+  assert.ok(
+    queries.some((entry) =>
+      String(entry.text).includes("'ignore-cert', 'true'")
+    )
+  )
+  const savedAs = (name: string) =>
+    queries.find((entry) => String(entry.text).includes(`'${name}', $2`))
+      ?.values?.[1]
+  assert.equal(savedAs("username"), "alex")
+  assert.equal(savedAs("domain"), "CORP")
+  assert.equal(savedAs("password"), "example-password")
   assert.ok(
     queries.some((entry) =>
       entry.values?.includes("/drive/nms-device-1-service-3-launch-3")

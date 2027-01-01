@@ -160,7 +160,7 @@ export function ServiceDialog({
 }
 
 export type CredentialSubmit =
-  | { kind: "password"; password: string }
+  | { kind: "password"; password: string; username?: string }
   | { kind: "ssh"; username: string; privateKey: string }
 
 export function CredentialDialog({
@@ -179,6 +179,7 @@ export function CredentialDialog({
   onClear: () => void
 }) {
   const isSsh = service?.serviceType === "ssh"
+  const isRdp = service?.serviceType === "rdp"
   const [password, setPassword] = React.useState("")
   const [username, setUsername] = React.useState("")
   const [privateKey, setPrivateKey] = React.useState("")
@@ -188,7 +189,7 @@ export function CredentialDialog({
     : ""
   const canSubmit = isSsh
     ? username.trim().length > 0 && privateKey.trim().length > 0
-    : password.length > 0
+    : password.length > 0 && (!isRdp || username.trim().length > 0)
 
   return (
     <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : null)}>
@@ -226,15 +227,31 @@ export function CredentialDialog({
               </FormField>
             </>
           ) : (
-            <FormField label="Password" htmlFor="service-password">
-              <Input
-                id="service-password"
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </FormField>
+            <>
+              {isRdp ? (
+                <FormField
+                  label="Username"
+                  htmlFor="service-username"
+                  description="For a domain account, use DOMAIN\\name."
+                >
+                  <Input
+                    id="service-username"
+                    autoComplete="off"
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                  />
+                </FormField>
+              ) : null}
+              <FormField label="Password" htmlFor="service-password">
+                <Input
+                  id="service-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </FormField>
+            </>
           )}
         </div>
 
@@ -265,7 +282,11 @@ export function CredentialDialog({
                         username: username.trim(),
                         privateKey: privateKey.trim(),
                       }
-                    : { kind: "password", password }
+                    : {
+                        kind: "password",
+                        password,
+                        username: isRdp ? username.trim() : undefined,
+                      }
                 )
               }
             >

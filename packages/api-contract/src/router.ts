@@ -337,6 +337,25 @@ function decodePasswordRecord(
   })
 }
 
+/** The account a saved RDP password belongs to, if one was saved with it. */
+function decodeUsernameRecord(
+  record: typeof managementServiceCredentials.$inferSelect | null
+) {
+  if (
+    !record?.usernameCiphertext ||
+    !record.usernameIv ||
+    !record.usernameAuthTag
+  ) {
+    return null
+  }
+
+  return decryptRemoteSecret({
+    ciphertext: record.usernameCiphertext,
+    iv: record.usernameIv,
+    authTag: record.usernameAuthTag,
+  })
+}
+
 function decodeSshCredentialRecord(
   record: typeof managementServiceCredentials.$inferSelect | null
 ) {
@@ -2138,6 +2157,8 @@ export const appRouter = createTRPCRouter({
         z.object({
           id: z.string().uuid(),
           password: z.string().min(1),
+          /** Account the password belongs to. RDP only. */
+          username: z.string().trim().min(1).max(256).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -2173,7 +2194,23 @@ export const appRouter = createTRPCRouter({
           })
         }
 
+        if (input.username && service.serviceType !== "rdp") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Saved usernames are only supported for RDP services",
+          })
+        }
+
         const encrypted = encryptVncPassword(input.password)
+        // A password saved without a username must not keep the old one.
+        const username = input.username
+          ? encryptRemoteSecret(input.username)
+          : null
+        const usernameFields = {
+          usernameCiphertext: username?.ciphertext ?? null,
+          usernameIv: username?.iv ?? null,
+          usernameAuthTag: username?.authTag ?? null,
+        }
 
         const [record] = await ctx.db
           .insert(managementServiceCredentials)
@@ -2182,6 +2219,7 @@ export const appRouter = createTRPCRouter({
             passwordCiphertext: encrypted.ciphertext,
             passwordIv: encrypted.iv,
             passwordAuthTag: encrypted.authTag,
+            ...usernameFields,
             updatedAt: new Date(),
           })
           .onConflictDoUpdate({
@@ -2190,6 +2228,7 @@ export const appRouter = createTRPCRouter({
               passwordCiphertext: encrypted.ciphertext,
               passwordIv: encrypted.iv,
               passwordAuthTag: encrypted.authTag,
+              ...usernameFields,
               updatedAt: new Date(),
             },
           })
@@ -2995,7 +3034,10 @@ export const appRouter = createTRPCRouter({
           hostname: host,
           port: service.port,
           password,
-          username: certificateLogin?.username ?? sshCredential.username,
+          username:
+            service.serviceType === "rdp"
+              ? decodeUsernameRecord(credential)
+              : (certificateLogin?.username ?? sshCredential.username),
           privateKey: certificateLogin?.privateKey ?? sshCredential.privateKey,
           certificate: certificateLogin?.certificate ?? null,
           launchId,
