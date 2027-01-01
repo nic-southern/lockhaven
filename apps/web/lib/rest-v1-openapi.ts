@@ -1,3 +1,12 @@
+import {
+  csfCategories,
+  estimateSources,
+  riskLossUnits,
+  riskResponses,
+  riskStatuses,
+  riskValueBases,
+} from "@nms/shared"
+
 const nullableString = { type: ["string", "null"] } as const
 const nullableDate = { type: ["string", "null"], format: "date" } as const
 const nullableCost = {
@@ -19,6 +28,7 @@ const assetProperties = {
   },
   purchaseDate: nullableDate,
   purchaseCost: nullableCost,
+  annualCost: nullableCost,
   warrantyExpiresOn: nullableDate,
   retireAfterMonths: nullableMonths,
   retireOn: nullableDate,
@@ -31,9 +41,47 @@ const deviceModelProperties = {
   model: { type: "string", maxLength: 120 },
   purchaseCost: nullableCost,
   replacementCost: nullableCost,
+  annualCost: nullableCost,
+  endOfSupportOn: nullableDate,
   defaultPurchaseDate: nullableDate,
   retireAfterMonths: nullableMonths,
   notes: nullableString,
+} as const
+
+const nullableUuid = { type: ["string", "null"], format: "uuid" } as const
+const nullableNumber = { type: ["number", "null"], minimum: 0 } as const
+const nullableSource = {
+  enum: [...estimateSources, null],
+  description: "Where the estimate came from. Required with the estimate",
+} as const
+
+const riskProperties = {
+  title: { type: "string", maxLength: 160 },
+  description: nullableString,
+  csfCategory: { enum: [...csfCategories.map(({ id }) => id), null] },
+  status: { enum: riskStatuses },
+  owner: nullableString,
+  reviewOn: nullableDate,
+  valueBasis: { enum: riskValueBases },
+  siteId: nullableUuid,
+  deviceModelId: nullableUuid,
+  lossUnit: { enum: riskLossUnits },
+  manualValue: nullableCost,
+  manualValueNote: nullableString,
+  exposureFactorPercent: { ...nullableNumber, maximum: 100 },
+  exposureFactorSource: nullableSource,
+  exposureFactorNote: nullableString,
+  eventCount: nullableNumber,
+  eventYears: nullableNumber,
+  eventSource: nullableSource,
+  eventNote: nullableString,
+  response: { enum: [...riskResponses, null] },
+  treatmentPlan: nullableString,
+  treatmentAnnualCost: nullableCost,
+  treatedExposureFactorPercent: { ...nullableNumber, maximum: 100 },
+  treatedEventCount: nullableNumber,
+  treatedEventYears: nullableNumber,
+  treatedNote: nullableString,
 } as const
 
 const organizationId = { type: "string", format: "uuid" } as const
@@ -310,6 +358,113 @@ export const restV1OpenApi = {
         },
         responses: {
           "200": { description: "Asset" },
+          "404": { description: "Not found" },
+        },
+      },
+    },
+    "/assets/bulk": {
+      post: {
+        summary: "Set the same values on several assets",
+        description:
+          "Changes every asset listed or none. Fields left out stay as they are.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["ids"],
+                properties: {
+                  ids: {
+                    type: "array",
+                    minItems: 1,
+                    maxItems: 500,
+                    items: { type: "string", format: "uuid" },
+                  },
+                  deviceModelId: assetProperties.deviceModelId,
+                  status: assetProperties.status,
+                  purchaseDate: nullableDate,
+                  purchaseCost: nullableCost,
+                  annualCost: nullableCost,
+                  warrantyExpiresOn: nullableDate,
+                  retireAfterMonths: nullableMonths,
+                  retireOn: nullableDate,
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": { description: "How many assets changed" } },
+      },
+    },
+    "/risks": {
+      get: {
+        summary: "List risks with their worked-out figures",
+        parameters: [
+          {
+            name: "organizationId",
+            in: "query",
+            required: true,
+            schema: organizationId,
+          },
+        ],
+        responses: { "200": { description: "Risks and totals" } },
+      },
+      post: {
+        summary: "Create a risk",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["organizationId", "title"],
+                properties: { organizationId, ...riskProperties },
+              },
+            },
+          },
+        },
+        responses: { "201": { description: "Risk" } },
+      },
+    },
+    "/risks/{id}": {
+      get: {
+        summary: "Get a risk",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        responses: {
+          "200": { description: "Risk" },
+          "404": { description: "Not found" },
+        },
+      },
+      patch: {
+        summary: "Update a risk",
+        description:
+          "Changes the fields you send. A new estimate needs its source in the same request.",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { type: "object", properties: riskProperties },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Risk" },
           "404": { description: "Not found" },
         },
       },

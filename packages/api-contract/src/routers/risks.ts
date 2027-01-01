@@ -7,10 +7,12 @@ import {
   assetsInRiskScope,
   calculateRisk,
   formatRiskCsv,
+  mergeRiskChanges,
   riskCreateSchema,
   riskReference,
   riskUpdateSchema,
   summarizeRisks,
+  unknownRiskFields,
 } from "@nms/shared"
 
 import { assertAuthorized } from "../access"
@@ -157,6 +159,14 @@ export const risksRouter = createTRPCRouter({
       const items = await loadRisks(ctx, input.organizationId)
       return { items, totals: summarizeRisks(items) }
     }),
+  /** One risk with its worked-out figures. */
+  byId: permissionProcedure("organization:admin")
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const { organizationId } = await loadRisk(ctx, input.id)
+      const items = await loadRisks(ctx, organizationId)
+      return items.find((item) => item.id === input.id) ?? null
+    }),
   export: permissionProcedure("organization:admin")
     .input(organizationInput)
     .query(async ({ ctx, input }) => {
@@ -216,6 +226,71 @@ export const risksRouter = createTRPCRouter({
         eventData: { id, reference: riskReference(existing.number) },
       })
       return record
+    }),
+  /** Changes only the fields given; `update` replaces the whole record. */
+  patch: permissionProcedure("organization:admin")
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        changes: z.record(z.string(), z.unknown()),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, changes } = input
+      const badRequest = (message: string) =>
+        new TRPCError({ code: "BAD_REQUEST", message })
+      const unknown = unknownRiskFields(changes)
+      if (unknown.length > 0) {
+        throw badRequest(`A risk has no field called ${unknown[0]}.`)
+      }
+      if (Object.values(changes).every((value) => value === undefined)) {
+        throw badRequest("Choose at least one field to change.")
+      }
+      return ctx.db.transaction(async (tx) => {
+        const txCtx = { ...ctx, db: tx as unknown as ApiContext["db"] }
+        const [existing] = await tx
+          .select()
+          .from(risks)
+          .where(eq(risks.id, id))
+          .for("update")
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND" })
+        assertCanManage(ctx, existing.organizationId)
+
+        const merged = mergeRiskChanges(existing, changes)
+        if (!merged.ok) throw badRequest(merged.message)
+        const parsed = riskUpdateSchema.safeParse({ ...merged.fields, id })
+        if (!parsed.success) {
+          const [issue] = parsed.error.issues
+          const field = issue?.path.join(".")
+          throw badRequest(
+            [field, issue?.message ?? "Not valid."].filter(Boolean).join(": ")
+          )
+        }
+        const { id: _id, ...fields } = parsed.data
+        await assertScope(txCtx, existing.organizationId, fields)
+        const values = riskValues(fields)
+        // A scope whose site or model was removed stays limited until someone
+        // chooses a new one.
+        if (fields.valueBasis === "assets") {
+          if (changes.siteId === undefined) {
+            values.limitedToSite = existing.limitedToSite
+          }
+          if (changes.deviceModelId === undefined) {
+            values.limitedToModel = existing.limitedToModel
+          }
+        }
+        const [record] = await tx
+          .update(risks)
+          .set({ ...values, updatedAt: new Date() })
+          .where(eq(risks.id, id))
+          .returning()
+        await writeAuditEvent(txCtx, {
+          eventType: "risk_updated",
+          organizationId: existing.organizationId,
+          eventData: { id, reference: riskReference(existing.number) },
+        })
+        return record
+      })
     }),
   delete: permissionProcedure("organization:admin")
     .input(z.object({ id: z.string().uuid() }))

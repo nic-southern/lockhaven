@@ -24,6 +24,7 @@ import type {} from "zod/v4/core"
 
 import {
   CONNECTED_APP_INVENTORY_SCOPE,
+  CONNECTED_APP_RISKS_SCOPE,
   CONNECTED_APP_SCOPE,
   connectedAppHostAllowed,
   MIN_PASSWORD_LENGTH,
@@ -191,6 +192,7 @@ function connectedAppPlugins(): BetterAuthPlugin[] {
       scopes: [
         CONNECTED_APP_SCOPE,
         CONNECTED_APP_INVENTORY_SCOPE,
+        CONNECTED_APP_RISKS_SCOPE,
         "offline_access",
       ],
       grantTypes: ["authorization_code", "refresh_token"],

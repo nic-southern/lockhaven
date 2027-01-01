@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server"
 import { TRPCError } from "@trpc/server"
-import { z } from "zod"
+import { z, ZodError } from "zod"
 
 import {
   appRouter,
@@ -26,6 +26,8 @@ import {
   INVENTORY_INSTRUCTIONS,
   registerInventoryTools,
 } from "./connected-app-inventory"
+import { registerRiskTools, RISK_INSTRUCTIONS } from "./connected-app-risks"
+import { invalidInputMessage } from "./rest-v1"
 
 const FIND_DEFAULT = 25
 const FIND_MAX = 100
@@ -54,7 +56,9 @@ export function toolErrorMessage(error: unknown) {
     if (error.code === "FORBIDDEN" && error.message === "FORBIDDEN") {
       return "Your role doesn't allow this."
     }
-    return error.message
+    return error.cause instanceof ZodError
+      ? invalidInputMessage(error.cause)
+      : error.message
   }
   return "Something went wrong. Try again."
 }
@@ -147,15 +151,19 @@ const APPROVAL_ANSWERS = {
 export function createConnectedAppServer(
   ctx: ApiContext,
   name: string,
-  allowed: { inventory: boolean }
+  allowed: { inventory: boolean; risks: boolean }
 ) {
   const caller = appRouter.createCaller(ctx)
   const server = new McpServer(
     { name, version: "1.1.0" },
     {
-      instructions: allowed.inventory
-        ? INSTRUCTIONS + INVENTORY_INSTRUCTIONS
-        : INSTRUCTIONS,
+      instructions: [
+        INSTRUCTIONS,
+        allowed.inventory && INVENTORY_INSTRUCTIONS,
+        allowed.risks && RISK_INSTRUCTIONS,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     }
   )
 
@@ -527,6 +535,7 @@ export function createConnectedAppServer(
   )
 
   if (allowed.inventory) registerInventoryTools(server, ctx, caller, run)
+  if (allowed.risks) registerRiskTools(server, caller, run)
 
   return server
 }

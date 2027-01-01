@@ -4,6 +4,9 @@ export const CONNECTED_APP_SCOPE = "remote_sessions"
 /** Lets a connected app see and change devices, models and assets. */
 export const CONNECTED_APP_INVENTORY_SCOPE = "inventory"
 
+/** Lets a connected app see and change the risk register. */
+export const CONNECTED_APP_RISKS_SCOPE = "risks"
+
 /** Path that apps connect to. */
 export const CONNECTED_APP_PATH = "/api/mcp"
 
@@ -32,11 +35,13 @@ export function connectAppResumePath(search: string): string | null {
 export function requestedAppScopes(scope: string | null): {
   sessions: boolean
   inventory: boolean
+  risks: boolean
 } {
   const scopes = (scope ?? "").split(" ")
   return {
     sessions: scopes.includes(CONNECTED_APP_SCOPE),
     inventory: scopes.includes(CONNECTED_APP_INVENTORY_SCOPE),
+    risks: scopes.includes(CONNECTED_APP_RISKS_SCOPE),
   }
 }
 

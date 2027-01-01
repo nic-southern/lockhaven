@@ -14,27 +14,25 @@ import { assetStatusSchema, DEVICE_NAMES_MAX } from "@nms/shared"
 const LIST_DEFAULT = 25
 const LIST_MAX = 100
 
-export const INVENTORY_INSTRUCTIONS = `
-
-Inventory: assets are the things the user owns, with a tag, model, cost, purchase date and warranty. Devices are machines on the private network; an asset can be linked to one device. Hardware models hold the cost and lifetime that assets of that model share. Look for an existing model before you create one, and search for an asset by tag and serial before you create it. Change only what the user asked for. To retire or dispose of an asset, set its status.
+export const INVENTORY_INSTRUCTIONS = `Inventory: assets are the things the user owns, with a tag, model, cost, purchase date and warranty. Devices are machines on the private network; an asset can be linked to one device. Hardware models hold the cost and lifetime that assets of that model share. Look for an existing model before you create one, and search for an asset by tag and serial before you create it. Change only what the user asked for. To retire or dispose of an asset, set its status.
 
 To copy names from another system, call rename_devices with the hostname each machine reports and its name there. Run it with dry_run first, show the user what would change, and apply it once they agree.`
 
-type Run = (
+export type Run = (
   work: () => Promise<Record<string, unknown>>
 ) => Promise<{ content: { type: "text"; text: string }[] }>
 
-type Caller = ReturnType<typeof appRouter.createCaller>
+export type Caller = ReturnType<typeof appRouter.createCaller>
 type AssetRow = Awaited<ReturnType<Caller["assets"]["page"]>>["items"][number]
 type ModelRow = Awaited<ReturnType<Caller["deviceModels"]["list"]>>[number]
 
-const cost = z
+export const cost = z
   .number()
   .min(0)
   .max(9_999_999_999)
   .nullable()
   .describe("Cost of one, in the user's currency. Null clears it")
-const day = z
+export const day = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .nullable()
@@ -47,14 +45,14 @@ const months = z
   .nullable()
   .describe("Months in use before it should be replaced. Null clears it")
 
-const readOnly = { readOnlyHint: true, openWorldHint: false }
-const creates = {
+export const readOnly = { readOnlyHint: true, openWorldHint: false }
+export const creates = {
   readOnlyHint: false,
   destructiveHint: false,
   idempotentHint: false,
   openWorldHint: false,
 }
-const overwrites = {
+export const overwrites = {
   readOnlyHint: false,
   destructiveHint: true,
   idempotentHint: true,
@@ -64,6 +62,8 @@ const overwrites = {
 export function moneyValue(value: number | null | undefined) {
   return value == null ? value : value.toFixed(2)
 }
+
+const yearlyCost = cost.describe("Running cost per year. Null clears it")
 
 /** Where a new asset or model goes when the app didn't say. */
 export function pickOrganization(
@@ -102,6 +102,8 @@ function showAsset(asset: AssetRow) {
     folder_tag: asset.parentTag,
     purchase_date: asset.purchaseDate,
     purchase_cost: asset.purchaseCost,
+    annual_cost: asset.annualCost,
+    model_annual_cost: asset.modelAnnualCost,
     warranty_expires_on: asset.warrantyExpiresOn,
     retire_after_months: asset.retireAfterMonths,
     retire_on: asset.retireOn,
@@ -119,7 +121,9 @@ function showModel(model: ModelRow) {
     model: model.model,
     purchase_cost: model.purchaseCost,
     replacement_cost: model.replacementCost,
+    annual_cost: model.annualCost,
     default_purchase_date: model.defaultPurchaseDate,
+    end_of_support_on: model.endOfSupportOn,
     retire_after_months: model.retireAfterMonths,
     notes: model.notes,
   }
@@ -150,6 +154,9 @@ const assetFields = {
   status: assetStatusSchema,
   purchase_date: day,
   purchase_cost: cost,
+  annual_cost: yearlyCost.describe(
+    "Running cost per year, when it differs from the model's. Null uses the model's"
+  ),
   warranty_expires_on: day,
   retire_after_months: months,
   retire_on: day,
@@ -168,6 +175,7 @@ function assetPatch(input: z.infer<typeof assetInput>) {
     status: input.status,
     purchaseDate: input.purchase_date,
     purchaseCost: moneyValue(input.purchase_cost),
+    annualCost: moneyValue(input.annual_cost),
     warrantyExpiresOn: input.warranty_expires_on,
     retireAfterMonths: input.retire_after_months,
     retireOn: input.retire_on,
@@ -182,7 +190,11 @@ const modelInput = z
     model: z.string().trim().min(1).max(120),
     purchase_cost: cost,
     replacement_cost: cost,
+    annual_cost: yearlyCost,
     default_purchase_date: day,
+    end_of_support_on: day.describe(
+      "When the maker stops supporting it, YYYY-MM-DD. Null clears it"
+    ),
     retire_after_months: months,
     notes: z.string().trim().max(4000).nullable(),
   })
@@ -193,7 +205,9 @@ function modelPatch(input: z.infer<typeof modelInput>) {
     manufacturer: input.manufacturer,
     purchaseCost: moneyValue(input.purchase_cost),
     replacementCost: moneyValue(input.replacement_cost),
+    annualCost: moneyValue(input.annual_cost),
     defaultPurchaseDate: input.default_purchase_date,
+    endOfSupportOn: input.end_of_support_on,
     retireAfterMonths: input.retire_after_months,
     notes: input.notes,
   }
@@ -442,6 +456,42 @@ export function registerInventoryTools(
         })
         return loadAsset(input.asset_id)
       })
+  )
+
+  server.registerTool(
+    "update_assets",
+    {
+      title: "Update several assets",
+      description:
+        "Set the same values on up to 500 assets of one organization, such as a model, cost or purchase date. Fields you leave out stay as they are. It changes all of them or none. Show the user which assets and values first.",
+      inputSchema: assetInput
+        .pick({
+          model_id: true,
+          status: true,
+          purchase_date: true,
+          purchase_cost: true,
+          annual_cost: true,
+          warranty_expires_on: true,
+          retire_after_months: true,
+          retire_on: true,
+        })
+        .extend({ asset_ids: z.array(z.string().uuid()).min(1).max(500) }),
+      annotations: overwrites,
+    },
+    (input) =>
+      run(() =>
+        caller.assets.bulkUpdate({
+          ids: input.asset_ids,
+          deviceModelId: input.model_id,
+          status: input.status,
+          purchaseDate: input.purchase_date,
+          purchaseCost: moneyValue(input.purchase_cost),
+          annualCost: moneyValue(input.annual_cost),
+          warrantyExpiresOn: input.warranty_expires_on,
+          retireAfterMonths: input.retire_after_months,
+          retireOn: input.retire_on,
+        })
+      )
   )
 
   server.registerTool(
