@@ -9,22 +9,41 @@ import {
 
 /**
  * OpenSSH user certificates (PROTOCOL.certkeys). Only the parts Hub issues:
- * an Ed25519 key belonging to the person, signed by an ECDSA P-256 authority.
+ * an Ed25519 key belonging to the person, signed by an ECDSA authority.
  */
 
 const USER_KEY_TYPE = "ssh-ed25519"
 const CERTIFICATE_TYPE = "ssh-ed25519-cert-v01@openssh.com"
-const AUTHORITY_KEY_TYPE = "ecdsa-sha2-nistp256"
-const AUTHORITY_CURVE = "nistp256"
 const USER_CERTIFICATE = 1
+
+/**
+ * Curves a signing key may use. OpenSSH fixes the hash for each one. New keys
+ * use P-384; P-256 keeps authorities that devices already trust working.
+ */
+const authorityCurves = [
+  {
+    jwkCurve: "P-256",
+    sshCurve: "nistp256",
+    keyType: "ecdsa-sha2-nistp256",
+    hash: "sha256",
+  },
+  {
+    jwkCurve: "P-384",
+    sshCurve: "nistp384",
+    keyType: "ecdsa-sha2-nistp384",
+    hash: "sha384",
+  },
+] as const
+
+export type SshAuthorityHash = (typeof authorityCurves)[number]["hash"]
 
 /** OpenSSH refuses certificates with more than 256 principals. */
 export const SSH_CERTIFICATE_MAX_PRINCIPALS = 250
 
 export type SshCertificateAuthority = {
-  /** `ecdsa-sha2-nistp256 AAAA…` line that devices trust. */
+  /** `ecdsa-sha2-nistp384 AAAA…` line that devices trust. */
   publicKey: string
-  /** ECDSA over SHA-256 of `data`, DER-encoded. */
+  /** ECDSA over `data` with the hash for the key's curve, DER-encoded. */
   sign(data: Buffer): Promise<Buffer>
 }
 
@@ -125,6 +144,7 @@ const trustedKeyTypes = new Set([
   "ssh-ed25519",
   "sk-ssh-ed25519@openssh.com",
   "ecdsa-sha2-nistp256",
+  "ecdsa-sha2-nistp384",
   "sk-ecdsa-sha2-nistp256@openssh.com",
 ])
 
@@ -143,11 +163,21 @@ export function parseSshAuthorityPublicKey(line: string) {
   }
 }
 
-/** Encodes a P-256 public key as an OpenSSH line. */
-export function exportOpenSshP256PublicKey(publicKey: KeyObject) {
-  const jwk = publicKey.export({ format: "jwk" })
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || !jwk.x || !jwk.y) {
-    throw new Error("The signing key must be ECDSA P-256")
+/**
+ * Encodes an authority's public key as an OpenSSH line, with the hash its
+ * signatures need.
+ */
+export function describeSshAuthorityKey(publicKey: KeyObject): {
+  publicKey: string
+  hash: SshAuthorityHash
+} {
+  const jwk =
+    publicKey.asymmetricKeyType === "ec"
+      ? publicKey.export({ format: "jwk" })
+      : null
+  const curve = authorityCurves.find((entry) => entry.jwkCurve === jwk?.crv)
+  if (!curve || !jwk?.x || !jwk.y) {
+    throw new Error("The signing key must be ECDSA P-384 or P-256")
   }
   const point = Buffer.concat([
     Buffer.from([4]),
@@ -155,11 +185,14 @@ export function exportOpenSshP256PublicKey(publicKey: KeyObject) {
     Buffer.from(jwk.y, "base64url"),
   ])
   const blob = Buffer.concat([
-    writeSshString(AUTHORITY_KEY_TYPE),
-    writeSshString(AUTHORITY_CURVE),
+    writeSshString(curve.keyType),
+    writeSshString(curve.sshCurve),
     writeSshString(point),
   ])
-  return `${AUTHORITY_KEY_TYPE} ${blob.toString("base64")}`
+  return {
+    publicKey: `${curve.keyType} ${blob.toString("base64")}`,
+    hash: curve.hash,
+  }
 }
 
 /** Authority backed by a private key in memory, for development and tests. */
@@ -167,9 +200,10 @@ export function localSshCertificateAuthority(
   privateKeyPem: string
 ): SshCertificateAuthority {
   const key = createPrivateKey(privateKeyPem)
+  const { publicKey, hash } = describeSshAuthorityKey(createPublicKey(key))
   return {
-    publicKey: exportOpenSshP256PublicKey(createPublicKey(key)),
-    sign: async (data) => sign("sha256", data, { key, dsaEncoding: "der" }),
+    publicKey,
+    sign: async (data) => sign(hash, data, { key, dsaEncoding: "der" }),
   }
 }
 
@@ -177,14 +211,15 @@ function derInteger(der: Buffer, offset: number) {
   if (der[offset] !== 0x02) throw new Error("Unexpected signature encoding")
   const length = der[offset + 1]!
   const start = offset + 2
-  if (length === 0 || length > 33 || start + length > der.length) {
+  // P-384 numbers take 48 bytes, plus one that keeps them positive.
+  if (length === 0 || length > 49 || start + length > der.length) {
     throw new Error("Unexpected signature encoding")
   }
   return { value: der.subarray(start, start + length), next: start + length }
 }
 
 /** Converts a DER ECDSA signature. DER integers already have mpint form. */
-export function sshEcdsaSignature(der: Buffer) {
+export function sshEcdsaSignature(keyType: string, der: Buffer) {
   if (der[0] !== 0x30 || der[1] !== der.length - 2) {
     throw new Error("Unexpected signature encoding")
   }
@@ -192,7 +227,7 @@ export function sshEcdsaSignature(der: Buffer) {
   const s = derInteger(der, r.next)
   if (s.next !== der.length) throw new Error("Unexpected signature encoding")
   return Buffer.concat([
-    writeSshString(AUTHORITY_KEY_TYPE),
+    writeSshString(keyType),
     writeSshString(
       Buffer.concat([writeSshString(r.value), writeSshString(s.value)])
     ),
@@ -224,8 +259,15 @@ export async function signSshUserCertificate(
 ) {
   const user = parseSshEd25519PublicKey(request.publicKey)
   if (!user) throw new Error("Unsupported public key")
-  const authorityBlob = parseSshAuthorityPublicKey(authority.publicKey)
-  if (!authorityBlob) throw new Error("Unsupported signing key")
+  const authorityKey = parseSshAuthorityPublicKey(authority.publicKey)
+  if (!authorityKey) throw new Error("Unsupported signing key")
+  const [authorityType, authorityBlob] = authorityKey.publicKey.split(" ") as [
+    string,
+    string,
+  ]
+  if (!authorityCurves.some((curve) => curve.keyType === authorityType)) {
+    throw new Error("Unsupported signing key")
+  }
   // A certificate with no principals or addresses would work everywhere.
   if (
     request.principals.length === 0 ||
@@ -269,11 +311,9 @@ export async function signSshUserCertificate(
         : ""
     ),
     writeSshString(""),
-    writeSshString(
-      Buffer.from(authorityBlob.publicKey.split(" ")[1]!, "base64")
-    ),
+    writeSshString(Buffer.from(authorityBlob, "base64")),
   ])
-  const signature = sshEcdsaSignature(await authority.sign(body))
+  const signature = sshEcdsaSignature(authorityType, await authority.sign(body))
   return {
     certificate: `${CERTIFICATE_TYPE} ${Buffer.concat([
       body,

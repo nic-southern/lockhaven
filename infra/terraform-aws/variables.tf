@@ -101,7 +101,13 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "ssh_certificate_key" {
-  description = "Create the KMS key that signs SSH session certificates. See docs/ssh-certificates.md."
+  description = "Keep the older P-256 KMS key that signs SSH session certificates. New hubs use ssh_certificate_key_p384 instead."
+  type        = bool
+  default     = false
+}
+
+variable "ssh_certificate_key_p384" {
+  description = "Create the P-384 KMS key that signs SSH session certificates. See docs/ssh-certificates.md."
   type        = bool
   default     = false
 }
