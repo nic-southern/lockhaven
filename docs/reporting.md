@@ -32,6 +32,12 @@ retire-after period), or when the maker stops supporting its model, whichever
 comes first. Costs, yearly running costs and dates set on a device model apply
 to every asset of that model unless the asset has its own.
 
+A folder's price covers the assets inside it. When a cabinet is a folder with
+its own price, the parts in it add nothing to the budget unless one falls due in
+an earlier year than the cabinet. Parts in a folder without a price, such as a
+rack, are added one by one. **Installed value** and the risk register follow the
+same rule, and yearly running costs are always added for every asset.
+
 ## Risk register
 
 **Risk register** (`/risks`) is for organization administrators. Each risk
@@ -46,7 +52,9 @@ works out:
 
 There are no built-in rates. Every estimate needs a source, and a risk with a
 missing input shows as incomplete and stays out of the total. Assets without a
-cost are counted and left out of the asset value. Risks can be tagged with a
+cost are counted and left out of the asset value. A part is left out when its
+folder is in scope and has a price. A risk limited to the part's own model still
+values the part. Risks can be tagged with a
 NIST CSF 2.0 category, and the CSV download puts each figure beside its source.
 
 Figures are worked out when the page loads, so they follow changes to asset

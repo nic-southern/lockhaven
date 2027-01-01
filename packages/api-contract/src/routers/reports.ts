@@ -293,6 +293,7 @@ async function loadAssetValueRows(
   const rows = await ctx.db
     .select({
       id: assets.id,
+      parentAssetId: assets.parentAssetId,
       tag: assets.tag,
       status: assets.status,
       siteId: assets.siteId,
@@ -313,6 +314,7 @@ async function loadAssetValueRows(
     .where(conditions.length > 0 ? and(...conditions) : undefined)
   return rows.map((row) => ({
     id: row.id,
+    parentAssetId: row.parentAssetId,
     tag: row.tag,
     status: row.status,
     linked: Boolean(row.deviceId),
@@ -340,6 +342,7 @@ export const reportsRouter = createTRPCRouter({
       const rows = await ctx.db
         .select({
           id: assets.id,
+          parentAssetId: assets.parentAssetId,
           tag: assets.tag,
           status: assets.status,
           siteName: sites.name,

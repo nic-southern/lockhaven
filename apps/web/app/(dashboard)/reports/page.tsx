@@ -283,6 +283,7 @@ function ReportsContent() {
           { header: "replace_by", value: (row) => row.replaceBy },
           { header: "reason", value: (row) => row.reason },
           { header: "replacement_cost", value: (row) => row.cost },
+          { header: "cost_included_in", value: (row) => row.coveredByTag },
           { header: "yearly_cost", value: (row) => row.annualCost },
         ])
       )
@@ -751,6 +752,13 @@ function ReportsContent() {
                   cost).
                 </p>
               ) : null}
+              {(installedValueQuery.data?.coveredCount ?? 0) > 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {installedValueQuery.data?.coveredCount === 1
+                    ? "1 part isn't added because the price of the folder it's in covers it."
+                    : `${installedValueQuery.data?.coveredCount} parts aren't added because the price of the folder they're in covers them.`}
+                </p>
+              ) : null}
               {!siteId && (installedValueQuery.data?.sites.length ?? 0) > 1 ? (
                 <SectionCard
                   title="By site"
@@ -962,8 +970,12 @@ function ReportsContent() {
                     {
                       header: "Replacement cost",
                       className: "text-right",
-                      cell: (index) =>
-                        formatMoney(planQuery.data?.lines[index]?.cost),
+                      cell: (index) => {
+                        const line = planQuery.data?.lines[index]
+                        return line?.coveredByTag
+                          ? `Included in ${line.coveredByTag}`
+                          : formatMoney(line?.cost)
+                      },
                     },
                   ]}
                 />

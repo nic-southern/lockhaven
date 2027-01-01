@@ -107,6 +107,8 @@ async function loadRisks(ctx: ApiContext, organizationId: string) {
       .orderBy(asc(risks.number)),
     ctx.db
       .select({
+        id: assets.id,
+        parentAssetId: assets.parentAssetId,
         status: assets.status,
         organizationId: assets.organizationId,
         siteId: assets.siteId,
