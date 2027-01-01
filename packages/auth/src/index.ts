@@ -23,6 +23,7 @@ import type {} from "better-call"
 import type {} from "zod/v4/core"
 
 import {
+  CONNECTED_APP_INVENTORY_SCOPE,
   CONNECTED_APP_SCOPE,
   connectedAppHostAllowed,
   MIN_PASSWORD_LENGTH,
@@ -187,7 +188,11 @@ function connectedAppPlugins(): BetterAuthPlugin[] {
       loginPage: "/sign-in",
       consentPage: "/connect-app",
       resource: appResource,
-      scopes: [CONNECTED_APP_SCOPE, "offline_access"],
+      scopes: [
+        CONNECTED_APP_SCOPE,
+        CONNECTED_APP_INVENTORY_SCOPE,
+        "offline_access",
+      ],
       grantTypes: ["authorization_code", "refresh_token"],
       // A connection nobody uses for two weeks has to be made again.
       refreshTokenExpiresIn: 14 * 24 * 60 * 60,

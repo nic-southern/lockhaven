@@ -10,6 +10,7 @@ export {
 export { canViewRecording } from "./session-recordings"
 export { loadAdminTunnels } from "./admin-tunnels"
 export { loadAttachCandidates } from "./attach-candidates"
+export { applyDeviceNames } from "./device-names"
 export { checkDeviceJoin, requestDeviceJoin } from "./device-join"
 export { evaluatePlaybooks } from "./playbook-engine"
 export {

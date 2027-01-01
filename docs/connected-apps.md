@@ -1,7 +1,7 @@
 # Connected apps
 
 An assistant such as Claude can start, extend and end timed sessions for the
-person who connected it. It works as that person: the same devices, roles,
+person who connected it, and manage their assets. It works as that person: the same devices, roles,
 reasons, time limits and site approvals apply, and each session is recorded as
 started from Claude.
 
@@ -29,6 +29,26 @@ send your computer's public key and get a certificate for the session.
 | `check_request`       | Tells whether you approved a session                    |
 | `end_session`         | Closes a session and cuts off what is connected through |
 | `get_ssh_certificate` | Makes an SSH certificate for your open session          |
+
+Inventory tools are a separate permission, listed on the page where you choose
+**Allow**:
+
+| Tool                                             | Does                                        |
+| ------------------------------------------------ | ------------------------------------------- |
+| `list_sites`                                     | Lists your organizations and sites          |
+| `rename_devices`                                 | Sets display names, by hostname or id       |
+| `list_assets`, `get_asset`                       | Searches and reads assets                   |
+| `create_asset`, `update_asset`                   | Adds or changes an asset                    |
+| `link_asset`                                     | Links an asset to its device, or unlinks it |
+| `list_hardware_models`                           | Lists models with their costs and lifetime  |
+| `create_hardware_model`, `update_hardware_model` | Adds or changes a model                     |
+
+An app that was connected before these tools existed doesn't get them until you
+disconnect it and connect it again. No tool deletes an asset; set its status to
+retired or disposed, or delete it in the Console.
+
+**Approve each session** covers sessions only. Changes to names, assets and
+models happen right away and are in the activity log.
 
 ## Approve each session
 
