@@ -68,7 +68,7 @@ export const afterHoursCancelReasonLabels: Record<
   AfterHoursCancelReason,
   string
 > = {
-  floor_opened: "Location reopened before devices picked it up",
+  floor_opened: "Site reopened before devices picked it up",
   schedule_disabled: "After-hours runs were turned off",
 }
 

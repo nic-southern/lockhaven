@@ -40,9 +40,9 @@ const severityLabels: Record<AuditSeverity, string> = {
 
 const kindDescriptions: Partial<Record<AlertKind, string>> = {
   disk_full:
-    "Opens at any hour. A full drive stops a machine whether or not the location is open.",
+    "Opens at any hour. A full drive stops a machine whether or not the site is open.",
   agent_stale:
-    "Stays quiet while the location is closed. The clock starts when the location opens.",
+    "Stays quiet while the site is closed. The clock starts when the site opens.",
 }
 
 type EffectiveThresholds = {
@@ -285,7 +285,7 @@ function PolicyKindRow({
           <FormField
             label="Not seen for (minutes)"
             htmlFor={`stale-${kind}`}
-            description="Counted while the location is open."
+            description="Counted while the site is open."
           >
             <Input
               id={`stale-${kind}`}

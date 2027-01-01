@@ -428,17 +428,17 @@ export default function PlaybooksPage() {
 
           <SectionCard
             title="After-hours runs"
-            description="Locations that opt in run their steps once each time they close. Turn this on per location under Locations."
+            description="Sites that opt in run their steps once each time they close. Turn this on for each site under Sites."
             actions={
               <Button asChild variant="ghost" size="sm">
-                <Link href="/sites">Locations</Link>
+                <Link href="/sites">Sites</Link>
               </Button>
             }
           >
             {(afterHoursRunsQuery.data?.length ?? 0) === 0 ? (
               <EmptyState
                 title="No after-hours runs yet"
-                description="Runs appear here after a location with after-hours steps closes for the day."
+                description="Runs appear here after a site with after-hours steps closes for the day."
                 bordered={false}
               />
             ) : (
@@ -446,7 +446,7 @@ export default function PlaybooksPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>When</TableHead>
-                    <TableHead>Location</TableHead>
+                    <TableHead>Site</TableHead>
                     <TableHead className="hidden sm:table-cell">
                       Steps
                     </TableHead>
@@ -462,7 +462,7 @@ export default function PlaybooksPage() {
                       <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
                         {formatRelativeTime(run.createdAt)}
                       </TableCell>
-                      <TableCell>{run.siteName ?? "Location"}</TableCell>
+                      <TableCell>{run.siteName ?? "Site"}</TableCell>
                       <TableCell className="hidden sm:table-cell">
                         {run.stepsLabel}
                       </TableCell>

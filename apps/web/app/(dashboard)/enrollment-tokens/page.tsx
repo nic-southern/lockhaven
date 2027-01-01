@@ -540,7 +540,7 @@ export default function EnrollmentTokensPage() {
         <FormField
           label="Site"
           htmlFor="token-create-site"
-          description="Optional. Use no site for mass imaging, then assign the location after install."
+          description="Optional. Leave it empty for mass imaging, then assign a site after install."
         >
           <SelectField
             id="token-create-site"
