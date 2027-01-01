@@ -265,12 +265,15 @@ func findDisplay() (display, bool) {
 // itself when address is empty.
 func serverArgs(d display, address string) []string {
 	args := []string{
-		"-display", d.name, "-no6",
+		"-display", d.name,
+		// Both are needed: with either one alone, some versions still listen on
+		// every IPv6 address, whatever -listen says.
+		"-noipv6", "-rfbportv6", "-1",
 		"-rfbport", strconv.Itoa(Port),
 		"-forever", "-shared", "-nolookup", "-noxdamage", "-quiet",
 	}
 	if address == "" {
-		args = append(args, "-listen", "127.0.0.1", "-nopw")
+		args = append(args, "-listen", "127.0.0.1", "-allow", "127.0.0.1", "-nopw")
 	} else {
 		args = append(args, "-listen", address, "-passwdfile", passwordFile())
 	}
@@ -361,6 +364,11 @@ func shareOnce() error {
 		case err := <-ended:
 			return err
 		case <-time.After(checkEvery):
+			if address == "" && servedByOthers(proc.RunDefault("ss", "-ltnH").Stdout) {
+				_ = cmd.Process.Kill()
+				<-ended
+				return fmt.Errorf("The screen was stopped because other computers could reach it without a password.")
+			}
 			moved := false
 			if now, err := listenAddress(); err == nil {
 				moved = now != address

@@ -20,6 +20,34 @@ jobs:
       # Public rules, so no Semgrep account or token. Findings fail the job.
       - run: semgrep scan --config p/default --error --metrics=off
 
+  # Runs the VNC server of the newest Debian that devices use, with IPv6 on.
+  screen-sharing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/lockhaven-agent/go.mod
+          cache-dependency-path: apps/lockhaven-agent/go.sum
+
+      - run: CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/screen.test" ./internal/screen
+        working-directory: apps/lockhaven-agent
+
+      - run: |
+          test -s /proc/net/if_inet6
+          docker run --rm --network host -v "$RUNNER_TEMP/screen.test:/screen.test:ro" \
+            debian:trixie-slim sh -ec '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends x11vnc xvfb iproute2 >/dev/null
+              dpkg-query -W x11vnc libvncserver1
+              /screen.test -test.v -test.run ClosedToTheNetwork
+            ' | tee "$RUNNER_TEMP/screen.log"
+          grep -q -- "--- PASS: TestScreenWithoutAPasswordIsClosedToTheNetwork" "$RUNNER_TEMP/screen.log"
+
   verify:
     runs-on: ubuntu-latest
     permissions:
