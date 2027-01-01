@@ -1,0 +1,49 @@
+name: Windows
+
+# Runs the agent's tests on Windows and checks what remote desktop sessions
+# need from its SSH server.
+on:
+  pull_request:
+    paths:
+      - apps/lockhaven-agent/**
+      - scripts/ci/windows-screen-certificate.ps1
+      - .github/workflows/windows.yml
+  push:
+    branches:
+      - main
+    paths:
+      - apps/lockhaven-agent/**
+      - scripts/ci/windows-screen-certificate.ps1
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/lockhaven-agent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/lockhaven-agent/go.mod
+          cache-dependency-path: apps/lockhaven-agent/go.sum
+
+      - run: go vet ./...
+
+      - run: go test ./...
+
+  screen-certificate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check limited SSH certificates
+        shell: pwsh
+        run: ./scripts/ci/windows-screen-certificate.ps1

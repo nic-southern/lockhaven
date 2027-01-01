@@ -171,6 +171,15 @@ export function encodeGuacamoleConnectionReference(connectionId: number) {
   )
 }
 
+/** Splits `DOMAIN\\user`. Other forms, such as `user@domain`, stay whole. */
+export function splitWindowsUsername(value: string) {
+  const [domain, ...rest] = value.split("\\")
+  const username = rest.join("\\")
+  return domain && username
+    ? { domain, username }
+    : { domain: null, username: value }
+}
+
 export function buildGuacamoleClientUrl(baseUrl: string, connectionId: number) {
   return new URL(
     `#/client/${encodeGuacamoleConnectionReference(connectionId)}`,
@@ -539,6 +548,35 @@ class GuacamoleConnectionStore {
             buildGuacamoleDrivePath(input.connectionName),
           ]
         )
+        // Windows makes its own certificate, which nothing can vouch for. The
+        // device is already identified by its tunnel key, and this address
+        // only leads to that device.
+        await client.query(
+          `
+            INSERT INTO guacamole_connection_parameter (connection_id, parameter_name, parameter_value)
+            VALUES ($1, 'ignore-cert', 'true')
+          `,
+          [connectionId]
+        )
+        if (input.username) {
+          const { domain, username } = splitWindowsUsername(input.username)
+          await client.query(
+            `
+              INSERT INTO guacamole_connection_parameter (connection_id, parameter_name, parameter_value)
+              VALUES ($1, 'username', $2)
+            `,
+            [connectionId, username]
+          )
+          if (domain) {
+            await client.query(
+              `
+                INSERT INTO guacamole_connection_parameter (connection_id, parameter_name, parameter_value)
+                VALUES ($1, 'domain', $2)
+              `,
+              [connectionId, domain]
+            )
+          }
+        }
       }
 
       const recordingRoot = input.recordingRoot?.trim()
