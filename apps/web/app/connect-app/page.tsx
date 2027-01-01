@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { useSession } from "@/lib/auth-client"
 import { getClientProductName } from "@/lib/product-name"
 import { trpc } from "@/lib/trpc"
-import { describeAppDestination } from "@nms/shared"
+import { describeAppDestination, requestedAppScopes } from "@nms/shared"
 
 const FAILED =
   "We couldn't finish connecting. Go back to the app and try again."
@@ -19,6 +19,7 @@ function ConnectApp() {
   const { data: session } = useSession()
   const clientId = searchParams.get("client_id") ?? ""
   const destination = describeAppDestination(searchParams.get("redirect_uri"))
+  const scopes = requestedAppScopes(searchParams.get("scope"))
   const app = trpc.connectedApps.describe.useQuery(
     { clientId },
     { enabled: Boolean(clientId), retry: false }
@@ -78,10 +79,16 @@ function ConnectApp() {
             Start, extend and end SSH, VNC and RDP sessions your role allows,
             without asking you here each time
           </li>
+          {scopes.inventory ? (
+            <li>
+              Rename devices, and add or change assets and hardware models,
+              where your role allows it
+            </li>
+          ) : null}
         </ul>
         <p className="text-muted-foreground">
-          It never receives passwords or keys. Every session has a time limit
-          and is recorded in the activity log.
+          It never receives passwords or keys. Sessions have a time limit, and
+          the activity log records sessions and changes.
         </p>
       </div>
       <div className="rounded-lg border border-border/80 bg-muted/40 px-3 py-2.5 text-sm">

@@ -92,6 +92,7 @@ var (
 		"ssh-ed25519":                        true,
 		"sk-ssh-ed25519@openssh.com":         true,
 		"ecdsa-sha2-nistp256":                true,
+		"ecdsa-sha2-nistp384":                true,
 		"sk-ecdsa-sha2-nistp256@openssh.com": true,
 	}
 )

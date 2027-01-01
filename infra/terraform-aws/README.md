@@ -227,9 +227,11 @@ cannot report a hub that is off.
 
 ## SSH certificates
 
-`ssh_certificate_key = true` creates the KMS key that signs SSH session
+`ssh_certificate_key_p384 = true` creates the KMS key that signs SSH session
 certificates and lets the hub use it. Follow
-[SSH certificates](../../docs/ssh-certificates.md) before applying it.
+[SSH certificates](../../docs/ssh-certificates.md) before applying it. A hub
+that already has the older P-256 key keeps `ssh_certificate_key = true` beside
+it until its devices have moved.
 
 ## Migration runbook
 

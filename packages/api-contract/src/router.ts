@@ -52,6 +52,7 @@ import { networkRouter } from "./routers/network"
 import { logExportRouter } from "./routers/log-export"
 import { notificationsRouter } from "./routers/notifications"
 import { reportsRouter } from "./routers/reports"
+import { risksRouter } from "./routers/risks"
 import { fleetRouter } from "./routers/fleet"
 import { cancelAfterHoursRun } from "./after-hours-engine"
 import { afterHoursRouter } from "./routers/after-hours"
@@ -995,6 +996,7 @@ export const appRouter = createTRPCRouter({
   tickets: ticketsRouter,
   sso: ssoRouter,
   reports: reportsRouter,
+  risks: risksRouter,
   fleet: fleetRouter,
   playbooks: playbooksRouter,
   afterHours: afterHoursRouter,

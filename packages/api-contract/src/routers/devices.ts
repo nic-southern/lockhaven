@@ -33,6 +33,7 @@ import {
   customFieldValuesSchema,
   deviceBulkActionSchema,
   deviceConnectivityStates,
+  deviceNamesInputSchema,
   deviceStatuses,
   deviceTagsSchema,
   entriesFromRoutes,
@@ -60,6 +61,7 @@ import {
 } from "../access"
 import { syncLinkedAssetSite, syncLinkedAssetSites } from "../asset-link"
 import { writeAuditEvent } from "../audit"
+import { applyDeviceNames } from "../device-names"
 import {
   requestDeviceInfrastructureAccess,
   revokeDeviceInfrastructureAccess,
@@ -1257,6 +1259,12 @@ export const devicesRouter = createTRPCRouter({
 
       return record ?? null
     }),
+  /** Applies display names kept in another system, matched by hostname. */
+  applyNames: permissionProcedure("device:update")
+    .input(deviceNamesInputSchema)
+    .mutation(({ ctx, input }) =>
+      applyDeviceNames(ctx, input, ctx.actor?.apiKeyId ? "api" : "console")
+    ),
   /**
    * Opens a 24-hour window in which the device may check in under a new
    * hostname. Outside that window a renamed device is refused, since the

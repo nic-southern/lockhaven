@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server"
+import { ZodError } from "zod"
 
 const LIST_MAX_LIMIT = 200
 
@@ -9,6 +10,8 @@ export type RestV1Caller = {
   devices: {
     page: (input?: Record<string, unknown>) => Promise<unknown>
     byId: (input: { id: string }) => Promise<unknown>
+    update: (input: { id: string; displayName: string }) => Promise<unknown>
+    applyNames: (input: unknown) => Promise<unknown>
   }
   sites: {
     list: () => Promise<unknown>
@@ -31,6 +34,13 @@ export type RestV1Caller = {
   assets: {
     page: (input?: Record<string, unknown>) => Promise<unknown>
     byId: (input: { id: string }) => Promise<unknown>
+    create: (input: unknown) => Promise<unknown>
+    update: (input: unknown) => Promise<unknown>
+  }
+  deviceModels: {
+    list: (input: { organizationId: string }) => Promise<unknown>
+    create: (input: unknown) => Promise<unknown>
+    update: (input: unknown) => Promise<unknown>
   }
 }
 
@@ -110,13 +120,22 @@ export function httpStatusForTrpcCode(code: string) {
   }
 }
 
+function invalidInputMessage(error: ZodError) {
+  const [issue] = error.issues
+  if (!issue) return "Request failed"
+  const field = issue.path.join(".")
+  return field ? `${field}: ${issue.message}` : issue.message
+}
+
 export function restErrorFromUnknown(error: unknown): RestV1Result {
   if (error instanceof TRPCError) {
     const status = httpStatusForTrpcCode(error.code)
     const message =
       status >= 500
         ? "Something went wrong."
-        : error.message || "Request failed"
+        : error.cause instanceof ZodError
+          ? invalidInputMessage(error.cause)
+          : error.message || "Request failed"
     return { status, body: { error: message } }
   }
   return { status: 500, body: { error: "Something went wrong." } }
@@ -150,6 +169,42 @@ export async function dispatchRestV1(options: {
     if (!device) {
       return { status: 404, body: { error: "Device not found." } }
     }
+    return { status: 200, body: device }
+  }
+
+  if (
+    method === "POST" &&
+    path.length === 2 &&
+    path[0] === "devices" &&
+    path[1] === "names"
+  ) {
+    const result = await options.caller.devices.applyNames(options.body ?? {})
+    return { status: 200, body: result }
+  }
+
+  if (
+    method === "PATCH" &&
+    path.length === 2 &&
+    path[0] === "devices" &&
+    path[1] &&
+    isUuid(path[1])
+  ) {
+    const body = jsonObject(options.body)
+    if (
+      !body ||
+      typeof body.displayName !== "string" ||
+      Object.keys(body).length !== 1
+    ) {
+      return {
+        status: 400,
+        body: { error: "Send displayName, the only field that can change." },
+      }
+    }
+    await options.caller.devices.update({
+      id: path[1],
+      displayName: body.displayName,
+    })
+    const device = await options.caller.devices.byId({ id: path[1] })
     return { status: 200, body: device }
   }
 
@@ -268,6 +323,50 @@ export async function dispatchRestV1(options: {
       return { status: 404, body: { error: "Asset not found." } }
     }
     return { status: 200, body: asset }
+  }
+
+  if (method === "POST" && path.length === 1 && path[0] === "assets") {
+    const asset = await options.caller.assets.create(options.body ?? {})
+    return { status: 200, body: asset }
+  }
+
+  if (
+    method === "PATCH" &&
+    path.length === 2 &&
+    path[0] === "assets" &&
+    path[1] &&
+    isUuid(path[1])
+  ) {
+    const asset = await options.caller.assets.update({
+      ...jsonObject(options.body),
+      id: path[1],
+    })
+    return { status: 200, body: asset }
+  }
+
+  if (method === "GET" && path.length === 1 && path[0] === "device-models") {
+    const organizationId = options.searchParams.get("organizationId") ?? ""
+    const items = await options.caller.deviceModels.list({ organizationId })
+    return { status: 200, body: { items } }
+  }
+
+  if (method === "POST" && path.length === 1 && path[0] === "device-models") {
+    const model = await options.caller.deviceModels.create(options.body ?? {})
+    return { status: 201, body: model }
+  }
+
+  if (
+    method === "PATCH" &&
+    path.length === 2 &&
+    path[0] === "device-models" &&
+    path[1] &&
+    isUuid(path[1])
+  ) {
+    const model = await options.caller.deviceModels.update({
+      ...jsonObject(options.body),
+      id: path[1],
+    })
+    return { status: 200, body: model }
   }
 
   return { status: 404, body: { error: "Not found." } }

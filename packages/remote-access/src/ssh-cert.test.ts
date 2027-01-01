@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { generateKeyPairSync } from "node:crypto"
+import { generateKeyPairSync, verify } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -17,11 +17,15 @@ import {
   type SshCertificateRequest,
 } from "./index"
 
-const authority = localSshCertificateAuthority(
-  generateKeyPairSync("ec", { namedCurve: "P-256" })
-    .privateKey.export({ type: "pkcs8", format: "pem" })
-    .toString()
-)
+function newAuthority(namedCurve: string) {
+  return localSshCertificateAuthority(
+    generateKeyPairSync("ec", { namedCurve })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString()
+  )
+}
+
+const authority = newAuthority("P-384")
 const userKey = generateSiteSshKeyPair("someone@laptop").publicKey
 const hasSshKeygen =
   spawnSync("ssh-keygen", ["-?"], { stdio: "ignore" }).error === undefined
@@ -62,7 +66,7 @@ test(
     const issued = await signSshUserCertificate(authority, request())
     const text = inspect(issued.certificate)
     assert.match(text, /ssh-ed25519-cert-v01@openssh\.com user certificate/)
-    assert.match(text, /Signing CA: ECDSA .*using ecdsa-sha2-nistp256/)
+    assert.match(text, /Signing CA: ECDSA .*using ecdsa-sha2-nistp384/)
     assert.match(text, /Key ID: "session 1 person@example\.com"/)
     assert.match(text, new RegExp(`Serial: ${issued.serial}`))
     assert.match(text, /from 2030-01-01T00:00:00 to 2030-01-01T01:00:00/)
@@ -72,6 +76,59 @@ test(
     assert.doesNotMatch(text, /force-command|permit-agent/)
   }
 )
+
+test(
+  "a P-256 signing key that devices already trust still works",
+  { skip: !hasSshKeygen },
+  async () => {
+    const older = newAuthority("P-256")
+    assert.match(older.publicKey, /^ecdsa-sha2-nistp256 /)
+    const issued = await signSshUserCertificate(older, request())
+    assert.match(
+      inspect(issued.certificate),
+      /Signing CA: ECDSA .*using ecdsa-sha2-nistp256/
+    )
+  }
+)
+
+test("signs with the hash that belongs to the curve", async () => {
+  // Numbers of every length turn up, so short ones must survive too.
+  for (const [curve, hash] of [
+    ["P-256", "sha256"],
+    ["P-384", "sha384"],
+  ] as const) {
+    const { privateKey, publicKey } = generateKeyPairSync("ec", {
+      namedCurve: curve,
+    })
+    const local = localSshCertificateAuthority(
+      privateKey.export({ type: "pkcs8", format: "pem" }).toString()
+    )
+    const type = local.publicKey.split(" ")[0]!
+    for (let index = 0; index < 300; index += 1) {
+      const data = Buffer.from(`body ${index}`)
+      const der = await local.sign(data)
+      assert.equal(verify(hash, data, publicKey, der), true)
+      assert.equal(
+        sshEcdsaSignature(type, der)
+          .subarray(4, 4 + type.length)
+          .toString(),
+        type
+      )
+    }
+  }
+})
+
+test("refuses signing keys of other kinds", () => {
+  assert.throws(() => newAuthority("P-521"))
+  assert.throws(() => newAuthority("secp256k1"))
+  assert.throws(() =>
+    localSshCertificateAuthority(
+      generateKeyPairSync("ed25519")
+        .privateKey.export({ type: "pkcs8", format: "pem" })
+        .toString()
+    )
+  )
+})
 
 test(
   "a test certificate can only run its command",
@@ -131,9 +188,15 @@ test("drops the comment from a trusted authority", () => {
   assert.equal(parsed?.publicKey, userKey.split(" ").slice(0, 2).join(" "))
   assert.match(parsed!.fingerprint, /^SHA256:[A-Za-z0-9+/]{43}$/)
   assert.equal(parseSshAuthorityPublicKey(`cert-authority ${userKey}`), null)
+  assert.equal(
+    parseSshAuthorityPublicKey(`${authority.publicKey} recovery`)?.publicKey,
+    authority.publicKey
+  )
 })
 
 test("rejects malformed ECDSA signatures", () => {
-  assert.throws(() => sshEcdsaSignature(Buffer.from("3003020101", "hex")))
-  assert.throws(() => sshEcdsaSignature(Buffer.from("deadbeef", "hex")))
+  const type = "ecdsa-sha2-nistp384"
+  for (const hex of ["3003020101", "deadbeef"]) {
+    assert.throws(() => sshEcdsaSignature(type, Buffer.from(hex, "hex")))
+  }
 })

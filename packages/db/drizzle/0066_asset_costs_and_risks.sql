@@ -1,0 +1,40 @@
+ALTER TABLE "device_models" ADD COLUMN IF NOT EXISTS "annual_cost" numeric(12, 2);--> statement-breakpoint
+ALTER TABLE "device_models" ADD COLUMN IF NOT EXISTS "end_of_support_on" date;--> statement-breakpoint
+ALTER TABLE "assets" ADD COLUMN IF NOT EXISTS "annual_cost" numeric(12, 2);--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS "risks" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "organization_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+  "number" integer NOT NULL,
+  "title" text NOT NULL,
+  "description" text,
+  "csf_category" text,
+  "status" text DEFAULT 'open' NOT NULL,
+  "owner" text,
+  "review_on" date,
+  "value_basis" text DEFAULT 'assets' NOT NULL,
+  "site_id" uuid REFERENCES "sites"("id") ON DELETE set null,
+  "limited_to_site" boolean DEFAULT false NOT NULL,
+  "device_model_id" uuid REFERENCES "device_models"("id") ON DELETE set null,
+  "limited_to_model" boolean DEFAULT false NOT NULL,
+  "loss_unit" text DEFAULT 'one_asset' NOT NULL,
+  "manual_value" numeric(12, 2),
+  "manual_value_note" text,
+  "exposure_factor_percent" double precision,
+  "exposure_factor_source" text,
+  "exposure_factor_note" text,
+  "event_count" double precision,
+  "event_years" double precision,
+  "event_source" text,
+  "event_note" text,
+  "response" text,
+  "treatment_plan" text,
+  "treatment_annual_cost" numeric(12, 2),
+  "treated_exposure_factor_percent" double precision,
+  "treated_event_count" double precision,
+  "treated_event_years" double precision,
+  "treated_note" text,
+  "created_by_user_id" text REFERENCES "user"("id") ON DELETE set null,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS "risks_organization_number_idx" ON "risks" USING btree ("organization_id", "number");

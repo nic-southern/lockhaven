@@ -23,3 +23,31 @@ from the average.
 Organization administrators can send a report to an existing email
 notification channel. Delivery uses the same mail settings as invitations and
 alerts (`MAIL_FROM` with Resend or SMTP). PDF layouts are not included.
+
+## Replacement plan
+
+The **Replacement plan** tab adds up what it will cost to replace assets each
+year. An asset is due on its own retirement date (or purchase date plus the
+retire-after period), or when the maker stops supporting its model, whichever
+comes first. Costs, yearly running costs and dates set on a device model apply
+to every asset of that model unless the asset has its own.
+
+## Risk register
+
+**Risk register** (`/risks`) is for organization administrators. Each risk
+works out:
+
+- Asset value (AV): the average cost of an asset in scope, the total for
+  everything in scope, or an amount entered by hand.
+- Exposure factor (EF): the share of that value one event destroys.
+- Single loss expectancy (SLE) = AV x EF.
+- Annual rate of occurrence (ARO) = events / years, counted across the scope.
+- Annual loss expectancy (ALE) = SLE x ARO.
+
+There are no built-in rates. Every estimate needs a source, and a risk with a
+missing input shows as incomplete and stays out of the total. Assets without a
+cost are counted and left out of the asset value. Risks can be tagged with a
+NIST CSF 2.0 category, and the CSV download puts each figure beside its source.
+
+Figures are worked out when the page loads, so they follow changes to asset
+costs. Download the CSV to keep a dated copy for a report.

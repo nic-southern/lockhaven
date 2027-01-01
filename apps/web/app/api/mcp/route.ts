@@ -15,7 +15,11 @@ import { requestInfoFromHeaders } from "@nms/api-contract"
 import { appConnectionIsLive, getConnectedAppResource } from "@nms/auth"
 import { resolveAdminPrincipalById } from "@nms/auth/server"
 import { db } from "@nms/db/client"
-import { CONNECTED_APP_SCOPE } from "@nms/shared"
+import {
+  CONNECTED_APP_INVENTORY_SCOPE,
+  CONNECTED_APP_SCOPE,
+  requestedAppScopes,
+} from "@nms/shared"
 
 export const dynamic = "force-dynamic"
 
@@ -62,6 +66,16 @@ const handle = resource
         const actor = await resolveAdminPrincipalById(userId)
         if (!actor) return connectionEnded()
 
+        // Connections made before inventory access existed don't include it.
+        const inventory =
+          requestedAppScopes(String(claims.scope ?? "")).inventory &&
+          (await appConnectionIsLive({
+            userId,
+            clientId,
+            issuedAt: claims.iat ?? 0,
+            scope: CONNECTED_APP_INVENTORY_SCOPE,
+          }))
+
         const limited = await enforceRateLimit(
           `connected-app:${userId}`,
           rateLimitPolicies.connectedAppPerUser
@@ -77,13 +91,18 @@ const handle = resource
                 requestId: randomUUID(),
                 request: requestInfoFromHeaders(request.headers),
               },
-              getServerProductName()
+              getServerProductName(),
+              { inventory }
             ),
           { responseMode: "json", maxRequestBodySize: MAX_BODY_BYTES }
         )
         return handler.fetch(request)
       },
-      { resource, requiredScopes: [CONNECTED_APP_SCOPE] }
+      {
+        resource,
+        requiredScopes: [CONNECTED_APP_SCOPE],
+        challengeScopes: [CONNECTED_APP_SCOPE, CONNECTED_APP_INVENTORY_SCOPE],
+      }
     )
   : null
 

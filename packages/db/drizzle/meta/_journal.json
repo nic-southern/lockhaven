@@ -393,6 +393,13 @@
       "when": 1784700000000,
       "tag": "0065_session_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1784800000000,
+      "tag": "0066_asset_costs_and_risks",
+      "breakpoints": true
     }
   ]
 }

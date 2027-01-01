@@ -17,6 +17,14 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import type {
+  CsfCategoryId,
+  EstimateSource,
+  RiskLossUnit,
+  RiskResponse,
+  RiskStatus,
+  RiskValueBasis,
+} from "@nms/shared"
 import {
   deviceStatuses,
   membershipStatuses,
@@ -629,6 +637,10 @@ export const deviceModels = pgTable(
     defaultPurchaseDate: date("default_purchase_date", { mode: "string" }),
     /** Retire after this many months from the effective purchase date. */
     retireAfterMonths: integer("retire_after_months"),
+    /** Support, licences and similar, per asset per year. */
+    annualCost: numeric("annual_cost", { precision: 12, scale: 2 }),
+    /** When the maker stops supporting this model. */
+    endOfSupportOn: date("end_of_support_on", { mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -684,6 +696,8 @@ export const assets = pgTable(
     status: text("status").$type<AssetStatus>().notNull().default("stock"),
     purchaseDate: date("purchase_date", { mode: "string" }),
     purchaseCost: numeric("purchase_cost", { precision: 12, scale: 2 }),
+    /** Per-asset yearly cost. Null inherits the model. */
+    annualCost: numeric("annual_cost", { precision: 12, scale: 2 }),
     warrantyExpiresOn: date("warranty_expires_on", { mode: "string" }),
     /** Per-asset retire-after override (months). Null inherits the model. */
     retireAfterMonths: integer("retire_after_months"),
@@ -722,6 +736,80 @@ export const assets = pgTable(
     organizationParentIdx: index("assets_organization_parent_asset_id_idx").on(
       table.organizationId,
       table.parentAssetId
+    ),
+  })
+)
+
+/** Quantitative risk register. Figures are calculated on read, never stored. */
+export const risks = pgTable(
+  "risks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    csfCategory: text("csf_category").$type<CsfCategoryId>(),
+    status: text("status").$type<RiskStatus>().notNull().default("open"),
+    owner: text("owner"),
+    reviewOn: date("review_on", { mode: "string" }),
+    valueBasis: text("value_basis")
+      .$type<RiskValueBasis>()
+      .notNull()
+      .default("assets"),
+    siteId: uuid("site_id").references(() => sites.id, {
+      onDelete: "set null",
+    }),
+    /** Stays true if the site is removed, so the scope never widens silently. */
+    limitedToSite: boolean("limited_to_site").notNull().default(false),
+    deviceModelId: uuid("device_model_id").references(() => deviceModels.id, {
+      onDelete: "set null",
+    }),
+    /** Stays true if the model is removed, so the scope never widens silently. */
+    limitedToModel: boolean("limited_to_model").notNull().default(false),
+    lossUnit: text("loss_unit")
+      .$type<RiskLossUnit>()
+      .notNull()
+      .default("one_asset"),
+    manualValue: numeric("manual_value", { precision: 12, scale: 2 }),
+    manualValueNote: text("manual_value_note"),
+    exposureFactorPercent: doublePrecision("exposure_factor_percent"),
+    exposureFactorSource: text(
+      "exposure_factor_source"
+    ).$type<EstimateSource>(),
+    exposureFactorNote: text("exposure_factor_note"),
+    eventCount: doublePrecision("event_count"),
+    eventYears: doublePrecision("event_years"),
+    eventSource: text("event_source").$type<EstimateSource>(),
+    eventNote: text("event_note"),
+    response: text("response").$type<RiskResponse>(),
+    treatmentPlan: text("treatment_plan"),
+    treatmentAnnualCost: numeric("treatment_annual_cost", {
+      precision: 12,
+      scale: 2,
+    }),
+    treatedExposureFactorPercent: doublePrecision(
+      "treated_exposure_factor_percent"
+    ),
+    treatedEventCount: doublePrecision("treated_event_count"),
+    treatedEventYears: doublePrecision("treated_event_years"),
+    treatedNote: text("treated_note"),
+    createdByUserId: text("created_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    organizationNumberIdx: uniqueIndex("risks_organization_number_idx").on(
+      table.organizationId,
+      table.number
     ),
   })
 )

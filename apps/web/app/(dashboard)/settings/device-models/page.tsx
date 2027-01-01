@@ -25,6 +25,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
+import { formatMoney } from "@/lib/money"
 import { trpc } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
 
@@ -37,6 +38,8 @@ type ModelForm = {
   replacementCost: string
   defaultPurchaseDate: string
   retireAfterYears: string
+  annualCost: string
+  endOfSupportOn: string
 }
 
 const emptyForm: ModelForm = {
@@ -48,16 +51,8 @@ const emptyForm: ModelForm = {
   replacementCost: "",
   defaultPurchaseDate: "",
   retireAfterYears: "",
-}
-
-function formatCost(value: string | null | undefined) {
-  if (!value) return "—"
-  const amount = Number(value)
-  if (!Number.isFinite(amount)) return value
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
+  annualCost: "",
+  endOfSupportOn: "",
 }
 
 function costPayload(value: string) {
@@ -144,7 +139,7 @@ export default function DeviceModelsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Device models"
-        description="Organization catalog used when creating or linking assets. Set costs for expected loss, and purchase date plus retire-after so assigned assets inherit a retirement schedule."
+        description="Organization catalog used when creating or linking assets. Costs feed the risk register and replacement plan. Dates set when assigned assets are due to retire."
       />
 
       <FormField label="Organization" htmlFor="device-model-org">
@@ -163,7 +158,7 @@ export default function DeviceModelsPage() {
       {canManage ? (
         <SectionCard
           title="Add model"
-          description="Keep names short for lists. Replacement cost is preferred for expected loss."
+          description="Keep names short for lists. Reports and risks use replacement cost first, then purchase cost."
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Name" htmlFor="device-model-name">
@@ -280,6 +275,40 @@ export default function DeviceModelsPage() {
                 placeholder="7"
               />
             </FormField>
+            <FormField
+              label="Yearly cost per asset"
+              htmlFor="device-model-annual"
+              description="Support, licences and similar."
+            >
+              <Input
+                id="device-model-annual"
+                inputMode="decimal"
+                value={form.annualCost}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    annualCost: event.target.value,
+                  }))
+                }
+                placeholder="0.00"
+              />
+            </FormField>
+            <FormField
+              label="Maker support ends"
+              htmlFor="device-model-support"
+            >
+              <Input
+                id="device-model-support"
+                type="date"
+                value={form.endOfSupportOn}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    endOfSupportOn: event.target.value,
+                  }))
+                }
+              />
+            </FormField>
           </div>
           <Button
             className="mt-4"
@@ -300,6 +329,8 @@ export default function DeviceModelsPage() {
                 replacementCost: costPayload(form.replacementCost),
                 defaultPurchaseDate: form.defaultPurchaseDate || null,
                 retireAfterMonths: yearsPayload(form.retireAfterYears),
+                annualCost: costPayload(form.annualCost),
+                endOfSupportOn: form.endOfSupportOn || null,
               })
             }
           >
@@ -340,12 +371,14 @@ export default function DeviceModelsPage() {
                       .join(" · ")}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Purchase {formatCost(item.purchaseCost)} · Replacement{" "}
-                    {formatCost(item.replacementCost)}
+                    Purchase {formatMoney(item.purchaseCost)} · Replacement{" "}
+                    {formatMoney(item.replacementCost)} · Yearly{" "}
+                    {formatMoney(item.annualCost)}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Purchase date {item.defaultPurchaseDate ?? "—"} · Retire
-                    after {formatRetireAfter(item.retireAfterMonths)}
+                    after {formatRetireAfter(item.retireAfterMonths)} · Support
+                    ends {item.endOfSupportOn ?? "—"}
                   </p>
                 </div>
                 {canManage ? (
@@ -366,6 +399,8 @@ export default function DeviceModelsPage() {
                           replacementCost: item.replacementCost ?? "",
                           defaultPurchaseDate: item.defaultPurchaseDate ?? "",
                           retireAfterYears: years == null ? "" : String(years),
+                          annualCost: item.annualCost ?? "",
+                          endOfSupportOn: item.endOfSupportOn ?? "",
                         })
                       }}
                     >
@@ -513,6 +548,37 @@ export default function DeviceModelsPage() {
                 placeholder="7"
               />
             </FormField>
+            <FormField
+              label="Yearly cost per asset"
+              htmlFor="edit-model-annual"
+              description="Support, licences and similar."
+            >
+              <Input
+                id="edit-model-annual"
+                inputMode="decimal"
+                value={editForm.annualCost}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    annualCost: event.target.value,
+                  }))
+                }
+                placeholder="0.00"
+              />
+            </FormField>
+            <FormField label="Maker support ends" htmlFor="edit-model-support">
+              <Input
+                id="edit-model-support"
+                type="date"
+                value={editForm.endOfSupportOn}
+                onChange={(event) =>
+                  setEditForm((current) => ({
+                    ...current,
+                    endOfSupportOn: event.target.value,
+                  }))
+                }
+              />
+            </FormField>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingId(null)}>
@@ -537,6 +603,8 @@ export default function DeviceModelsPage() {
                   replacementCost: costPayload(editForm.replacementCost),
                   defaultPurchaseDate: editForm.defaultPurchaseDate || null,
                   retireAfterMonths: yearsPayload(editForm.retireAfterYears),
+                  annualCost: costPayload(editForm.annualCost),
+                  endOfSupportOn: editForm.endOfSupportOn || null,
                 })
               }}
             >
