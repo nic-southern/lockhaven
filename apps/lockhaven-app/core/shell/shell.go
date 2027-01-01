@@ -210,14 +210,11 @@ type Shell struct {
 	stopped bool
 }
 
-// Open signs in over conn and starts a terminal. output is called from one
-// goroutine at a time; Read must be called with the size of each piece once it
-// is on screen. ended is called once.
-func Open(
-	ctx context.Context, conn net.Conn, address string, login Login, hosts *KnownHosts,
-	columns, rows int, output func([]byte), ended func(error),
-) (*Shell, error) {
-	var used Used
+// signIn logs in over conn. The caller calls stop once it is done setting up,
+// which answers whether ctx ended first.
+func signIn(ctx context.Context, conn net.Conn, address string, login Login, hosts *KnownHosts) (
+	client *ssh.Client, used Used, stop func() bool, err error,
+) {
 	keys, done := login.keys(&used)
 	defer done()
 	config := &ssh.ClientConfig{
@@ -247,23 +244,36 @@ func Open(
 			}))
 	}
 
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
 	c, channels, requests, err := ssh.NewClientConn(conn, address, config)
 	if err != nil {
 		stop()
 		_ = conn.Close()
 		if changed := new(HostChangedError); errors.As(err, &changed) {
-			return nil, changed
+			return nil, used, nil, changed
 		}
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			if len(keys) == 0 && login.Password == "" {
-				return nil, ErrNoKeys
+				return nil, used, nil, ErrNoKeys
 			}
-			return nil, ErrLogin
+			return nil, used, nil, ErrLogin
 		}
-		return nil, fmt.Errorf("ssh: %w", err)
+		return nil, used, nil, fmt.Errorf("ssh: %w", err)
 	}
-	client := ssh.NewClient(c, channels, requests)
+	return ssh.NewClient(c, channels, requests), used, stop, nil
+}
+
+// Open signs in over conn and starts a terminal. output is called from one
+// goroutine at a time; Read must be called with the size of each piece once it
+// is on screen. ended is called once.
+func Open(
+	ctx context.Context, conn net.Conn, address string, login Login, hosts *KnownHosts,
+	columns, rows int, output func([]byte), ended func(error),
+) (*Shell, error) {
+	client, used, stop, err := signIn(ctx, conn, address, login, hosts)
+	if err != nil {
+		return nil, err
+	}
 	s, err := start(client, columns, rows, output, ended)
 	if !stop() && err == nil {
 		s.Close()
@@ -275,6 +285,44 @@ func Open(
 	}
 	s.Used = used
 	return s, nil
+}
+
+// ErrForward means the login worked but nothing answers behind it.
+var ErrForward = errors.New("the device has nothing listening there")
+
+// forwarded closes the login along with the one connection it is for.
+type forwarded struct {
+	net.Conn
+	client *ssh.Client
+}
+
+func (f forwarded) Close() error {
+	err := f.Conn.Close()
+	_ = f.client.Close()
+	return err
+}
+
+// Forward signs in over conn and connects to target as seen from the device.
+func Forward(
+	ctx context.Context, conn net.Conn, address string, login Login, hosts *KnownHosts, target string,
+) (net.Conn, error) {
+	client, _, stop, err := signIn(ctx, conn, address, login, hosts)
+	if err != nil {
+		return nil, err
+	}
+	inner, err := client.Dial("tcp", target)
+	if !stop() && err == nil {
+		_ = client.Close()
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		_ = client.Close()
+		if refused := new(ssh.OpenChannelError); errors.As(err, &refused) {
+			return nil, ErrForward
+		}
+		return nil, err
+	}
+	return forwarded{Conn: inner, client: client}, nil
 }
 
 func start(

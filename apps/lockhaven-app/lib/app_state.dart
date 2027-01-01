@@ -369,6 +369,7 @@ class AppState extends ChangeNotifier {
         expiresAt: session.expiresAt,
         address: target.address,
         port: target.port,
+        throughSsh: target.throughSsh,
       ),
     );
   }
@@ -529,7 +530,10 @@ class AppState extends ChangeNotifier {
       try {
         final given = await _certificates(link);
         users = given.users;
-        await link.connect(certificates: given.certificates);
+        await link.connect(
+          certificates: given.certificates,
+          users: given.users,
+        );
         if (!link.live) return;
         if (link.user != wanted) {
           settings.rememberUser(link.device.id, link.user);
@@ -540,6 +544,14 @@ class AppState extends ChangeNotifier {
         return link.opened();
       } on CoreException catch (error) {
         if (link.id != id || !link.live) return;
+        if ((error.code == "login" || error.code == "no_keys") &&
+            access.throughSsh) {
+          // The screen has no login of its own to ask the person for.
+          return link.set(
+            Phase.failed,
+            "This device did not accept a certificate for its screen.",
+          );
+        }
         if ((error.code == "login" || error.code == "no_keys") &&
             link.password.isEmpty) {
           // Not every device has each account that certificates work for. A
@@ -621,9 +633,10 @@ class AppState extends ChangeNotifier {
   ) async {
     const none = (certificates: <String>[], users: <String>[]);
     final hub = this.hub;
-    if (link.service != Service.ssh ||
-        !link.device.certificates ||
-        hub == null) {
+    final wanted = link.service == Service.ssh
+        ? link.device.certificates
+        : link.access!.throughSsh;
+    if (!wanted || hub == null) {
       return none;
     }
     try {

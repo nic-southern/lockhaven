@@ -789,6 +789,8 @@ async function refreshServiceHealth() {
     .select({
       serviceId: managementServices.id,
       port: managementServices.port,
+      serviceType: managementServices.serviceType,
+      screenTunnel: devices.screenTunnel,
       deviceId: devices.id,
       vpnIpv4: vpnIdentities.vpnIpv4,
       lastHandshakeAt: vpnIdentities.lastHandshakeAt,
@@ -805,8 +807,14 @@ async function refreshServiceHealth() {
       !row.revokedAt &&
       row.lastHandshakeAt !== null &&
       now.getTime() - row.lastHandshakeAt.getTime() < TUNNEL_ONLINE_WINDOW_MS
+    // A screen that stays off the network is reached through SSH, and the
+    // agent reports whether anything shares it.
+    const port =
+      row.serviceType === "vnc" && row.screenTunnel?.localOnly
+        ? row.screenTunnel.port
+        : row.port
     const reachable = tunnelUp
-      ? await tcpReachable(normalizeVpnIpv4(String(row.vpnIpv4)), row.port)
+      ? await tcpReachable(normalizeVpnIpv4(String(row.vpnIpv4)), port)
       : false
     results.set(row.serviceId, reachable)
   })

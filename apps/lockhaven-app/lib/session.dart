@@ -93,7 +93,10 @@ abstract class Link extends ChangeNotifier implements CoreListener {
         "password": password,
       };
 
-  Future<void> connect({List<String> certificates = const []});
+  Future<void> connect({
+    List<String> certificates = const [],
+    List<String> users = const [],
+  });
 
   /// Ends the connection on this side, without waiting for the hub.
   void stop(String why) {
@@ -179,7 +182,10 @@ class ShellLink extends Link {
   bool missedCertificate = false;
 
   @override
-  Future<void> connect({List<String> certificates = const []}) async {
+  Future<void> connect({
+    List<String> certificates = const [],
+    List<String> users = const [],
+  }) async {
     final used = await core.ask("shell.open", {
       ..._target,
       "certificates": certificates,
@@ -240,8 +246,18 @@ class ScreenLink extends Link {
   bool _disposed = false;
 
   @override
-  Future<void> connect({List<String> certificates = const []}) async {
-    await core.ask("screen.open", _target);
+  Future<void> connect({
+    List<String> certificates = const [],
+    List<String> users = const [],
+  }) async {
+    await core.ask("screen.open", {
+      ..._target,
+      if (access!.throughSsh) ...{
+        "throughSsh": true,
+        "certificates": certificates,
+        "users": users,
+      },
+    });
   }
 
   @override

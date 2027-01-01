@@ -52,6 +52,8 @@ const statusLabels: Record<string, string> = {
   ssh_certificate_issued: "SSH certificate issued",
   device_ssh_certificates_changed: "Certificate login setting changed",
   device_ssh_certificates_reported: "Certificate login checked",
+  device_screen_tunnel_changed: "Screen access setting changed",
+  device_screen_password_deleted: "Saved screen password deleted",
   access_session_expired: "Timed session expired",
   app_session_approval_changed: "Approval of app sessions changed",
   app_session_requested: "Session requested from an app",

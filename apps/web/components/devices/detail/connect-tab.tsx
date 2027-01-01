@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner"
 import {
   BROWSER_CONNECTION_METHOD,
+  screenIsLocalOnly,
   serviceDefaults,
   type Permission,
   type RemoteConnectionMethod,
@@ -406,7 +407,10 @@ export function ConnectTab({
             vpnConnected: adminVpnConnected,
             serviceType: entry.type,
           })
-          const nativeAvailable = entry.supportsNative && adminVpnConnected
+          // Another VNC app can't sign in to SSH first.
+          const needsSsh = entry.type === "vnc" && screenIsLocalOnly(device)
+          const nativeAvailable =
+            entry.supportsNative && adminVpnConnected && !needsSsh
           const needsCredential =
             (entry.type === "vnc" || entry.type === "rdp") &&
             service &&
@@ -493,7 +497,9 @@ export function ConnectTab({
                                 label: "Native app",
                                 description: nativeAvailable
                                   ? undefined
-                                  : "Requires the admin tunnel",
+                                  : needsSsh
+                                    ? "This screen only opens through SSH"
+                                    : "Requires the admin tunnel",
                                 disabled: !nativeAvailable,
                               },
                             ]}

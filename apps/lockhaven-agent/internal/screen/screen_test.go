@@ -41,3 +41,15 @@ func TestPickDisplay(t *testing.T) {
 		t.Fatal("found a display where there is none")
 	}
 }
+
+func TestScreenStaysOnTheDeviceWithoutAPassword(t *testing.T) {
+	local := strings.Join(serverArgs(display{name: ":0"}, ""), " ")
+	if !strings.Contains(local, "-listen 127.0.0.1 -nopw") || strings.Contains(local, "-passwdfile") {
+		t.Errorf("local: %s", local)
+	}
+	// Anything the network can reach keeps its password.
+	shared := strings.Join(serverArgs(display{name: ":0"}, "10.80.0.9"), " ")
+	if !strings.Contains(shared, "-listen 10.80.0.9 -passwdfile") || strings.Contains(shared, "-nopw") {
+		t.Errorf("shared: %s", shared)
+	}
+}

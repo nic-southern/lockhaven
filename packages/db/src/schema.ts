@@ -56,6 +56,8 @@ import {
   type AgentChannel,
   type AgentCommandKind,
   type AgentReleasePlatform,
+  type ScreenTunnelMode,
+  type ScreenTunnelReport,
   type SshCertificateStatus,
   type AssetStatus,
   type CustomFieldAppliesTo,
@@ -918,6 +920,13 @@ export const devices = pgTable(
     sshCertificateCheckedAt: timestamp("ssh_certificate_checked_at", {
       withTimezone: true,
     }),
+    /** How the screen is reached: directly, or through SSH. */
+    screenTunnelMode: text("screen_tunnel_mode")
+      .$type<ScreenTunnelMode>()
+      .notNull()
+      .default("off"),
+    /** What the agent last reported; null while SSH can't open the screen. */
+    screenTunnel: jsonb("screen_tunnel").$type<ScreenTunnelReport>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

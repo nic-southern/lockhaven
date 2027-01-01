@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"path/filepath"
 	"sync"
 	"time"
@@ -24,6 +25,8 @@ const (
 	dialTimeout    = 4 * time.Second
 	loginTimeout   = 20 * time.Second
 	keyringTimeout = 30 * time.Second
+	// Where a device's VNC server listens, seen from the device itself.
+	screenAddress = "127.0.0.1:5900"
 )
 
 // request holds the fields of every kind of request; each uses a few.
@@ -42,8 +45,11 @@ type request struct {
 	User         string   `json:"user"`
 	Password     string   `json:"password"`
 	Certificates []string `json:"certificates"`
-	Columns      int      `json:"columns"`
-	Rows         int      `json:"rows"`
+	// ThroughSSH reaches a screen over an SSH login as one of Users.
+	ThroughSSH bool     `json:"throughSsh"`
+	Users      []string `json:"users"`
+	Columns    int      `json:"columns"`
+	Rows       int      `json:"rows"`
 }
 
 type reply struct {
@@ -109,7 +115,7 @@ func codeFor(err error) string {
 		return "host_changed"
 	case errors.Is(err, errNoAnswer):
 		return "no_answer"
-	case errors.Is(err, errRefused):
+	case errors.Is(err, errRefused), errors.Is(err, shell.ErrForward):
 		return "refused"
 	case errors.Is(err, errNoHub):
 		return "no_hub"
@@ -306,9 +312,41 @@ func (c *core) openShell(in request) (used shell.Used, err error) {
 	return used, err
 }
 
+// dialScreen reaches the VNC server of a device, through SSH where the device
+// keeps it off the network.
+func (c *core) dialScreen(ctx context.Context, t *tunnel.Tunnel, in request, key *shell.Key) (net.Conn, error) {
+	if !in.ThroughSSH {
+		return dial(ctx, t, in.Address, in.Port)
+	}
+	err := error(shell.ErrNoKeys)
+	for _, user := range in.Users {
+		var conn net.Conn
+		if conn, err = dial(ctx, t, in.Address, in.Port); err != nil {
+			return nil, err
+		}
+		login, cancel := context.WithTimeout(ctx, loginTimeout)
+		screen, failed := shell.Forward(login, conn, in.Address,
+			shell.Login{User: user, Key: key, Certificates: in.Certificates},
+			c.hosts(in.DeviceID), screenAddress)
+		cancel()
+		if failed == nil {
+			return screen, nil
+		}
+		// Not every device has each account that certificates work for.
+		if err = failed; !errors.Is(err, shell.ErrNoKeys) && !errors.Is(err, shell.ErrLogin) {
+			return nil, err
+		}
+	}
+	return nil, err
+}
+
 func (c *core) openScreen(in request) error {
+	c.mu.Lock()
+	key := c.keys[in.Session]
+	delete(c.keys, in.Session)
+	c.mu.Unlock()
 	return c.connect(in, func(ctx context.Context, t *tunnel.Tunnel) (closer, error) {
-		conn, err := dial(ctx, t, in.Address, in.Port)
+		conn, err := c.dialScreen(ctx, t, in, key)
 		if err != nil {
 			return nil, err
 		}

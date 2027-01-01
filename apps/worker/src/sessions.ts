@@ -13,6 +13,7 @@ import { inArray } from "drizzle-orm"
 import {
   GuacamoleRemoteAccessProvider,
   guacamoleConfigSchema,
+  screenGatewayFromEnv,
   type RemoteAccessProvider,
   type RemoteAccessSessionActivity,
 } from "@nms/remote-access"
@@ -55,7 +56,10 @@ function gatewayProvider(): RemoteAccessProvider | null {
       databaseUrl,
       apiUrl: process.env.GUACAMOLE_API_URL || undefined,
       adminUser: process.env.GUACAMOLE_ADMIN_USER || undefined,
-    })
+    }),
+    undefined,
+    undefined,
+    screenGatewayFromEnv()
   )
   return cachedProvider
 }

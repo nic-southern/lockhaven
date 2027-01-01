@@ -1,12 +1,21 @@
 import { z } from "zod"
 
 import { compareSemver } from "./fleet"
+import {
+  checkInScreenTunnelSchema,
+  type ScreenTunnelMode,
+} from "./screen-tunnel"
 
 /** First agent that can set up certificate logins. */
 export const SSH_CERTIFICATE_MIN_AGENT_VERSION = "0.4.0"
 
 /** How long a browser session's login certificate is accepted. */
 export const SSH_BROWSER_CERTIFICATE_MINUTES = 60
+/**
+ * How long Hub's screen gateway has to sign in. It keeps that one connection
+ * for the whole session.
+ */
+export const SSH_SCREEN_CERTIFICATE_MINUTES = 2
 /** How long an agent has to try its own login. */
 export const SSH_TEST_CERTIFICATE_MINUTES = 2
 
@@ -22,6 +31,7 @@ export type SshCertificateStatus = (typeof sshCertificateStatuses)[number]
 export const checkInSshCertificatesSchema = z.object({
   status: z.enum(sshCertificateStatuses),
   detail: z.string().trim().max(200).optional(),
+  screen: checkInScreenTunnelSchema.optional(),
 })
 
 /** The name a device answers to in a certificate. */
@@ -66,6 +76,11 @@ export const sshSignRequestSchema = z.discriminatedUnion("kind", [
     publicKey: sshPublicKeyLineSchema,
   }),
   z.object({
+    kind: z.literal("browser_screen"),
+    remoteSessionId: z.string().uuid(),
+    publicKey: sshPublicKeyLineSchema,
+  }),
+  z.object({
     kind: z.literal("device_test"),
     deviceId: z.string().uuid(),
     publicKey: sshPublicKeyLineSchema,
@@ -105,6 +120,7 @@ export function hubSshCertificateSettings(input: {
   enabled: boolean
   status: string | null
   trust: SshTrust | null
+  screen?: ScreenTunnelMode
 }) {
   if (input.enabled) {
     if (!input.trust) return undefined
@@ -112,6 +128,9 @@ export function hubSshCertificateSettings(input: {
       enabled: true as const,
       trusted_keys: input.trust.trustedKeys,
       login_users: input.trust.loginUsers,
+      ...(input.screen && input.screen !== "off"
+        ? { screen: input.screen }
+        : {}),
     }
   }
   return input.status && input.status !== "off"

@@ -113,8 +113,19 @@ type CheckInRequest struct {
 }
 
 type SSHCertificateReport struct {
-	Status string `json:"status"`
-	Detail string `json:"detail,omitempty"`
+	Status string        `json:"status"`
+	Detail string        `json:"detail,omitempty"`
+	Screen *ScreenReport `json:"screen,omitempty"`
+}
+
+// ScreenReport tells Hub how to reach the screen through SSH.
+type ScreenReport struct {
+	Port     int      `json:"port"`
+	HostKeys []string `json:"host_keys"`
+	// LocalOnly means the screen no longer listens on the network.
+	LocalOnly bool `json:"local_only"`
+	// NoPassword means the agent shares the screen without one.
+	NoPassword bool `json:"no_password"`
 }
 
 // SSHCertificateSettings is absent when Hub has nothing to change.
@@ -122,6 +133,9 @@ type SSHCertificateSettings struct {
 	Enabled     bool     `json:"enabled"`
 	TrustedKeys []string `json:"trusted_keys"`
 	LoginUsers  []string `json:"login_users"`
+	// Screen is "tunnel" when the screen is reached through SSH, or "local"
+	// when it should also stop listening on the network.
+	Screen string `json:"screen"`
 }
 
 type Title struct {

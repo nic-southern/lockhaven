@@ -1,6 +1,7 @@
 import {
   guacamoleConfigSchema,
   GuacamoleRemoteAccessProvider,
+  screenGatewayFromEnv,
 } from "@nms/remote-access"
 
 let cached: GuacamoleRemoteAccessProvider | null = null
@@ -17,7 +18,10 @@ export function getRemoteAccessProvider() {
         "postgresql://guacamole:replace_me@guacamole-db:5432/guacamole_db",
       apiUrl: process.env.GUACAMOLE_API_URL || undefined,
       adminUser: process.env.GUACAMOLE_ADMIN_USER || undefined,
-    })
+    }),
+    undefined,
+    undefined,
+    screenGatewayFromEnv()
   )
   return cached
 }

@@ -98,6 +98,53 @@ have no SSH login from Hub.
 Ask for a new certificate after extending a session. A session with more than
 250 devices gets several certificates; pass each with `-o CertificateFile=`.
 
+## Screens through SSH
+
+VNC has weak passwords and no encryption of its own. Hub can open a device's
+screen through SSH instead, with a certificate that is good for the screen and
+nothing else: no commands, no terminal, no other port. It is off until you set
+it up, and then chosen for each device.
+
+To set it up, add these to `.env.deploy` and start the service:
+
+| Name                   | Value                             |
+| ---------------------- | --------------------------------- |
+| `COMPOSE_PROFILES`     | `ssh-certificates,screen-gateway` |
+| `SCREEN_GATEWAY_URL`   | `http://screen-gateway:4610`      |
+| `SCREEN_GATEWAY_TOKEN` | `openssl rand -hex 32`            |
+
+`screen-gateway` makes a key for each browser session, signs in to the device
+and gives the session gateway a local port. The host firewall lets it reach port
+22 on devices and nothing else, so a device whose SSH server uses another port
+keeps its direct connection.
+
+On a device with agent 0.7.0 or newer and working certificate logins, open the
+**Agent** tab and choose how its screen opens:
+
+- **Direct** is how it was before.
+- **Through SSH** uses SSH and leaves the VNC port open. Start here and open the
+  screen once from the browser.
+- **Only through SSH** also takes VNC off the network. When the agent runs the
+  VNC server, the screen then has no password, and Hub deletes its saved copy.
+  A VNC server that something else installed is left alone. Set that one to
+  listen on `127.0.0.1` yourself.
+
+Without a password, every account on the device itself can open its screen.
+Keep that in mind for computers that several people log in to.
+
+To go back, choose **Direct**. The device starts asking for its old password
+again. Read it from `/var/lib/lockhaven/screen-password` over SSH and save
+it on the **Services** tab.
+
+From your own computer, start a timed VNC session from Claude or the app. With
+another VNC viewer, use the certificate to forward a port:
+
+```bash
+ssh -N -i ~/.ssh/lockhaven -L 5901:127.0.0.1:5900 root@<address>
+```
+
+Then connect the viewer to `127.0.0.1:5901`.
+
 ## Recovery
 
 If Hub or its signing key is gone, sign a certificate with the recovery key.

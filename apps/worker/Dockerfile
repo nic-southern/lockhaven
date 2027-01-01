@@ -21,7 +21,7 @@ RUN pnpm --dir /repo build:packages && pnpm --filter @nms/worker build
 FROM node:22-alpine AS runner
 WORKDIR /repo
 ENV NODE_ENV=production
-RUN apk add --no-cache libcap nftables util-linux wireguard-tools
+RUN apk add --no-cache libcap nftables openssh-client util-linux wireguard-tools
 RUN addgroup -g 1001 -S nodejs && adduser -S worker -u 1001
 RUN mkdir -p /usr/local/sbin \
   && printf '%s\n' '#!/usr/bin/env sh' 'exec nsenter -t 1 -n /usr/local/sbin/vpnctl "$@"' > /usr/local/sbin/host-vpnctl \

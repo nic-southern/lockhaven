@@ -39,6 +39,9 @@ type State struct {
 	PendingCommandResults []CommandResult  `json:"pendingCommandResults,omitempty"`
 	AssignedModules       []AssignedModule `json:"assignedModules,omitempty"`
 	SSHCertificates       *sshcert.State   `json:"sshCertificates,omitempty"`
+	// ScreenLocal keeps the agent's own screen sharing off the network. The
+	// SSH login is the only way to it, so it has no password.
+	ScreenLocal bool `json:"screenLocal,omitempty"`
 }
 
 func stateDirFor(goos, programData, envDir string) string {

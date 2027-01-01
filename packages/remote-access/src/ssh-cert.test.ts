@@ -40,7 +40,7 @@ function request(
     validAfter: new Date("2030-01-01T00:00:00Z"),
     validBefore: new Date("2030-01-01T01:00:00Z"),
     sourceAddresses: ["10.80.0.1/32"],
-    interactive: true,
+    allow: "terminal",
     ...overrides,
   }
 }
@@ -136,7 +136,7 @@ test(
   async () => {
     const issued = await signSshUserCertificate(
       authority,
-      request({ interactive: false, forceCommand: "true" })
+      request({ allow: "nothing", forceCommand: "true" })
     )
     const text = inspect(issued.certificate)
     assert.match(text, /force-command true/)

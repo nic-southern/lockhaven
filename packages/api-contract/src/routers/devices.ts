@@ -1,5 +1,9 @@
 import { TRPCError } from "@trpc/server"
 import {
+  screenTunnelsConfigured,
+  setDeviceScreenTunnel,
+} from "../screen-tunnel"
+import {
   and,
   count,
   desc,
@@ -47,6 +51,7 @@ import {
   type AgentReleasePick,
   type DeviceConnectivity,
   type DeviceStatus,
+  screenTunnelModeSchema,
 } from "@nms/shared"
 import {
   allocateVpnIpv4,
@@ -154,6 +159,8 @@ function deviceRowSelection() {
     sshCertificateStatus: devices.sshCertificateStatus,
     sshCertificateDetail: devices.sshCertificateDetail,
     sshCertificateCheckedAt: devices.sshCertificateCheckedAt,
+    screenTunnelMode: devices.screenTunnelMode,
+    screenTunnel: devices.screenTunnel,
     hasCheckInSecret:
       sql<boolean>`(${devices.checkInSecretHash} is not null)`.mapWith(Boolean),
     vpnIpv4: vpnIdentities.vpnIpv4,
@@ -312,6 +319,7 @@ async function deviceReleaseTarget(
   return {
     desiredAgentVersion: desired?.version ?? null,
     sshCertificatesAvailable: sshCertificatesConfigured(),
+    screenTunnelsAvailable: screenTunnelsConfigured(),
     agentBehind: Boolean(
       desired && isAgentBehind(record.agentVersion, desired.version)
     ),
@@ -1424,6 +1432,17 @@ export const devicesRouter = createTRPCRouter({
         siteId: device.siteId,
       })
       return setDeviceSshCertificates(ctx, device, input.enabled)
+    }),
+  setScreenTunnel: permissionProcedure("device:update")
+    .input(z.object({ id: z.string().uuid(), mode: screenTunnelModeSchema }))
+    .mutation(async ({ ctx, input }) => {
+      const device = await loadDevice(ctx, input.id)
+      assertAuthorized(ctx.actor, "device:update", {
+        kind: "device",
+        organizationId: device.organizationId,
+        siteId: device.siteId,
+      })
+      return setDeviceScreenTunnel(ctx, device, input.mode)
     }),
   requestInfrastructureAccess: permissionProcedure("device:view")
     .input(

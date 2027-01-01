@@ -1,8 +1,9 @@
 import { TRPCError } from "@trpc/server"
-import { and, eq, gt } from "drizzle-orm"
+import { and, eq, gt, or } from "drizzle-orm"
 
 import { accessSessions, devices } from "@nms/db"
 import {
+  SCREEN_TUNNEL_SSH_PORT,
   sshSignResponseSchema,
   sshTrustSchema,
   type SshSignRequest,
@@ -74,7 +75,7 @@ export async function loadSshTrust(): Promise<SshTrust | null> {
 }
 
 /**
- * Certificates for one of the actor's own live SSH sessions. They stop
+ * Certificates for one of the actor's own live sessions that use SSH. They stop
  * working for new logins when the session's current end time passes, so an
  * extended session needs new ones.
  */
@@ -114,7 +115,13 @@ export async function issueSessionSshCertificates(
       and(
         eq(accessSessions.groupId, input.groupId),
         eq(accessSessions.userId, actor.id),
-        eq(accessSessions.serviceType, "ssh"),
+        or(
+          eq(accessSessions.serviceType, "ssh"),
+          and(
+            eq(accessSessions.serviceType, "vnc"),
+            eq(accessSessions.port, SCREEN_TUNNEL_SSH_PORT)
+          )
+        ),
         eq(accessSessions.status, "active"),
         gt(accessSessions.expiresAt, now)
       )

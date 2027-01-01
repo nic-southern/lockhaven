@@ -211,11 +211,12 @@ See [Single sign-on](sso.md).
 - Over the tunnel, the hub itself answers only on ports 80 and 443. Manage the
   host with SSM or SSH from outside the tunnel.
 - Keep Postgres, Redis, and Guacamole on private Docker networks.
-- Only the worker's service checks and the session gateway reach devices. They
-  have their own bridges, `lh-probe` and `lh-gateway`, which `vpnctl` matches by
+- Only the worker's service checks, the session gateway and the screen gateway
+  reach devices. The containers have their own bridges, `lh-probe`, `lh-gateway`
+  and `lh-screen`, which `vpnctl` matches by
   name when the worker sets `VPN_RESTRICT_CONTAINERS=1`. This needs Docker
   Engine 28 and Docker Compose 2.33 or newer. With your own compose file, copy
-  both networks before setting it, or service checks and browser sessions stop.
+  these networks before setting it, or service checks and browser sessions stop.
 - Keep domain names configurable through environment variables.
 - Manage host firewall rules with `iptables` in the `DOCKER-USER` chain, not a
   standalone `nftables` ruleset.

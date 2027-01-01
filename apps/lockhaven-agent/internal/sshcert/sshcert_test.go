@@ -295,3 +295,37 @@ func TestSkipsRootWhereRootMayNotLogIn(t *testing.T) {
 		t.Fatalf("logins %q", got)
 	}
 }
+
+func TestScreenCertificatesAreHeldToTheScreen(t *testing.T) {
+	s := newServer(t)
+	settings := on(trustedKey("a"))
+	expect(t, s.Apply(settings, nil), StatusReady)
+	settings.Screen = true
+	hostKey := filepath.Join(s.home, "host_key")
+	if err := os.WriteFile(hostKey+".pub", []byte("ssh-ed25519 AAAA root@cabinet\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.options["hostkey"] = []string{hostKey}
+
+	// Added at once, without waiting for the daily check.
+	state := s.Apply(settings, s.Apply(on(trustedKey("a")), nil))
+	expect(t, state, StatusReady)
+	if !state.Screen || state.Port != "22" || strings.Join(state.HostKeys, "") != "ssh-ed25519 AAAA" {
+		t.Fatalf("state %+v", state)
+	}
+	raw, _ := os.ReadFile(filepath.Join(s.principals(), "tech"))
+	want := "lockhaven-device:" + deviceID + "\n" +
+		`restrict,port-forwarding,permitopen="127.0.0.1:5900",permitlisten="127.0.0.1:1",command="/usr/sbin/nologin" ` +
+		"lockhaven-screen:" + deviceID + "\n"
+	if string(raw) != want {
+		t.Fatalf("principals %q", raw)
+	}
+
+	settings.Screen = false
+	state = s.Apply(settings, state)
+	expect(t, state, StatusReady)
+	raw, _ = os.ReadFile(filepath.Join(s.principals(), "tech"))
+	if state.Screen || strings.Contains(string(raw), "screen") {
+		t.Fatalf("still on: %+v %q", state, raw)
+	}
+}
