@@ -25,15 +25,15 @@ recovery key has to be in place before the first device is turned on.
    offline with its passphrase stored separately:
 
    ```bash
-   ssh-keygen -t ed25519 -f lockhaven-recovery -C lockhaven-recovery
+   ssh-keygen -t ecdsa -b 384 -f lockhaven-recovery -C lockhaven-recovery
    ```
 
    Only the `.pub` file goes to Hub.
 
 2. **Create the signing key.** With `infra/terraform-aws`, set
-   `ssh_certificate_key = true` and apply. Elsewhere, create an asymmetric KMS
-   key of type `ECC_NIST_P256` for signing and allow the hub `kms:GetPublicKey`
-   and `kms:Sign` on it.
+   `ssh_certificate_key_p384 = true` and apply. Elsewhere, create an asymmetric
+   KMS key of type `ECC_NIST_P384` for signing and allow the hub
+   `kms:GetPublicKey` and `kms:Sign` on it.
 3. **Limit who can use it.** Containers reach the instance role through the
    metadata address. Allow that address only from the `lh-signer` bridge, and
    from `lh-probe`, where the worker reads the database password.
@@ -54,13 +54,14 @@ recovery key has to be in place before the first device is turned on.
 
    The Console shows certificate settings once `SSH_SIGNER_URL` is set.
 
-For local development, set `SSH_CA_KEY_FILE` to a P-256 private key in PEM form
+For local development, set `SSH_CA_KEY_FILE` to a P-384 private key in PEM form
 instead of `SSH_CA_KMS_KEY_ID`. Production refuses a key file.
 
 ## Turn on a device
 
-A device needs Linux and agent 0.4.0 or newer. Open its **Agent** tab and turn
-on **Certificate logins**. On its next check-in the agent:
+A device needs Linux and agent 0.6.0 or newer. Agents 0.4.0 and 0.5.0 only
+accept the older P-256 signing key. Open its **Agent** tab and turn on
+**Certificate logins**. On its next check-in the agent:
 
 1. checks the new setting in a copy, and stops if any other option would change
 2. adds it to the SSH server and reloads it, which keeps open connections
@@ -79,8 +80,9 @@ another signing key.
 
 **Enrollment** has a switch for each organization. While it is on, Linux
 devices that enroll are set up for certificates and never receive the shared
-SSH key. Leave it off until the installers you use include agent 0.4.0 or
-newer.
+SSH key. Leave it off until the installers you use include agent 0.6.0 or
+newer. An older agent refuses a P-384 signing key, and the device would then
+have no SSH login from Hub.
 
 ## Log in from your computer
 
@@ -119,3 +121,26 @@ sudo lockhaven-agent accept-ssh-keys
 
 It allows one change, at the next check-in. The agent tests a login before it
 keeps the new keys.
+
+## Move from P-256 to P-384
+
+Hubs set up before agent 0.6.0 have a P-256 signing key, and a recovery key that
+may be Ed25519. Both kinds still work. Change them together, because each device
+has to allow the change by hand.
+
+1. Update every device that uses certificate logins to agent 0.6.0 or newer, and
+   check that each still has another way in.
+2. Make a new recovery key with the command under [Set up Hub](#set-up-hub).
+3. Create the new signing key. With `infra/terraform-aws`, add
+   `ssh_certificate_key_p384 = true`, keep `ssh_certificate_key = true`, and
+   apply.
+4. Shortly before the switch, run `sudo lockhaven-agent accept-ssh-keys` on each
+   of those devices.
+5. Set `SSH_CA_KMS_KEY_ID` and `SSH_RECOVERY_CA_PUBLIC_KEY` to the new keys and
+   restart `ssh-signer`.
+6. Check that each device's **Agent** tab shows **Working** again. Until then
+   Console SSH uses the saved login.
+
+To go back, put the old values in `.env.deploy`, restart `ssh-signer` and run
+`accept-ssh-keys` on the devices that already moved. Keep the old keys until all
+devices show **Working**.
