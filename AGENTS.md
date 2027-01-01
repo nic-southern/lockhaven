@@ -73,9 +73,10 @@ The current public repository is
   Compose stack, applies database migrations, and refreshes the admin user.
 - Production deploys pull images from GHCR and require `GHCR_USER` plus
   `GHCR_READ_TOKEN` during bootstrap.
-- Production runs on AWS (`infra/terraform-aws`). After images publish from
-  `main`, deploy manually via Actions → Deploy (type `deploy` to confirm) and
-  approve the run in the `production` environment. It
+- Production runs on AWS (`infra/terraform-aws`). Deploy
+  manually via Actions → Deploy on `main` (type `deploy` to confirm). It waits
+  for CI to pass on the commit, builds and publishes the images, then waits for
+  approval in the `production` environment. CI itself builds no images. Deploy
   assumes an IAM role through GitHub OIDC and runs the update on the hub over
   SSM. Requires repository variables `AWS_DEPLOY_ROLE_ARN` and
   `AWS_HUB_INSTANCE_ID`, and `/opt/lockhaven/aws.env` on the hub (see

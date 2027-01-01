@@ -1,15 +1,17 @@
 name: Deploy
 
-# Manual production deploy to the AWS hub. Images still publish from CI on
-# main pushes; run this workflow when you want the hub to pull and restart.
+# Manual production deploy to the AWS hub. It waits for CI to pass on the
+# commit, builds and publishes the web and worker images, then has the hub pull
+# them and restart. This is the only workflow that publishes those images.
 #
 # No SSH key is involved. The job assumes an IAM role through GitHub OIDC and
 # runs the update on the hub with SSM Run Command. Both come from
 # infra/terraform-aws (outputs deploy_role_arn and hub_instance_id).
 #
-# The job runs in the "production" environment, which waits for a reviewer to
-# approve it. The IAM role trusts that environment only, so set up its
-# reviewer and main-only branch rule first (docs/deployment.md).
+# The deploy job runs in the "production" environment, which waits for a
+# reviewer to approve it once the images are ready. The IAM role trusts that
+# environment only, so set up its reviewer and main-only branch rule first
+# (docs/deployment.md).
 #
 # Repository variables (Settings -> Secrets and variables -> Actions ->
 # Variables):
@@ -29,7 +31,110 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+    steps:
+      - name: Confirm manual deploy
+        if: ${{ inputs.confirm != 'deploy' }}
+        run: |
+          echo "Type deploy (exactly) in the confirm input to run a production update." >&2
+          exit 1
+
+      - name: Require main
+        if: ${{ github.ref != 'refs/heads/main' }}
+        run: |
+          echo "Run this workflow from main. Other branches can't be deployed." >&2
+          exit 1
+
+      - name: Wait for CI on this commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          runs="repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs"
+          for _ in $(seq 1 80); do
+            result="$(
+              gh api "${runs}?head_sha=${GITHUB_SHA}&event=push&branch=main&per_page=1" \
+                --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion) \(.html_url)"' \
+                || true
+            )"
+            case "$result" in
+              "completed success "*)
+                echo "CI passed: ${result##* }"
+                exit 0
+                ;;
+              "completed "*)
+                echo "CI did not pass on ${GITHUB_SHA}: ${result}" >&2
+                echo "Re-run CI, then run this workflow again." >&2
+                exit 1
+                ;;
+            esac
+            echo "Waiting for CI: ${result:-no run found yet}"
+            sleep 15
+          done
+          echo "CI did not finish in 20 minutes." >&2
+          exit 1
+
+  publish-containers:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    strategy:
+      matrix:
+        include:
+          - name: web
+            package: lockhaven-web
+            context: .
+            file: apps/web/Dockerfile
+          - name: worker
+            package: lockhaven-worker
+            context: .
+            file: apps/worker/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Reuse latest Field desktop packages
+        if: matrix.name == 'web'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ci-download-field-artifacts.sh apps/web/public/install
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER}/${{ matrix.package }}" >> "$GITHUB_OUTPUT"
+          echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          secrets: |
+            ${{ matrix.package == 'lockhaven-web' && format('agent_release_key={0}', secrets.AGENT_RELEASE_KEY) || '' }}
+          platforms: linux/amd64
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha }}
+            ${{ steps.meta.outputs.image }}:main
+
   deploy:
+    needs: publish-containers
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -39,12 +144,6 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
       HUB_INSTANCE_ID: ${{ vars.AWS_HUB_INSTANCE_ID }}
     steps:
-      - name: Confirm manual deploy
-        if: ${{ inputs.confirm != 'deploy' }}
-        run: |
-          echo "Type deploy (exactly) in the confirm input to run a production update." >&2
-          exit 1
-
       - name: Check deploy variables
         env:
           ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}

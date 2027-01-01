@@ -184,7 +184,8 @@ Set `PRODUCT_NAME` to white-label Console and auth naming. It defaults to
 
 ## Hosted deploy
 
-Images `lockhaven-web` and `lockhaven-worker` publish to GHCR from `main`.
+CI tests each change but builds no container images. The Deploy workflow builds
+`lockhaven-web` and `lockhaven-worker` from `main` and publishes them to GHCR.
 The live host is **not** updated automatically.
 
 When ready, run **Actions → Deploy → Run workflow** and type `deploy` to
