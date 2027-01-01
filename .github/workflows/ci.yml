@@ -38,7 +38,7 @@ jobs:
         working-directory: apps/lockhaven-agent
 
       - run: |
-          test -s /proc/net/if_inet6
+          grep -q . /proc/net/if_inet6
           docker run --rm --network host -v "$RUNNER_TEMP/screen.test:/screen.test:ro" \
             debian:trixie-slim sh -ec '
               apt-get update -qq
