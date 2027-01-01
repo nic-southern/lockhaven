@@ -124,7 +124,7 @@ type ScreenReport struct {
 	HostKeys []string `json:"host_keys"`
 	// LocalOnly means the screen no longer listens on the network.
 	LocalOnly bool `json:"local_only"`
-	// NoPassword means the agent shares the screen without one.
+	// NoPassword means the screen server on the device asks for none.
 	NoPassword bool `json:"no_password"`
 }
 

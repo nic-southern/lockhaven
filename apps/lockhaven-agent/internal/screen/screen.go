@@ -4,7 +4,9 @@
 package screen
 
 import (
+	"bytes"
 	"crypto/rand"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"math/big"
@@ -27,6 +29,7 @@ const (
 	passwordLength = 8
 	letters        = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
 	checkEvery     = 3 * time.Second
+	askTimeout     = 3 * time.Second
 )
 
 func passwordFile() string {
@@ -120,8 +123,49 @@ func knownPassword() string {
 	return strings.TrimSpace(string(raw))
 }
 
-// Managed says whether the agent runs this device's screen sharing.
-func Managed() bool { return ownServer() }
+// NeedsNoPassword asks the server on this device whether it lets people in
+// without a password. It may be one that something else installed.
+func NeedsNoPassword() bool {
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(Port)), askTimeout)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(askTimeout))
+	return offersNoPassword(conn)
+}
+
+// offersNoPassword reads which ways to sign in a server offers, and stops
+// there. See RFC 6143, sections 7.1.1 and 7.1.2.
+func offersNoPassword(server io.ReadWriter) bool {
+	const none = 1
+	var version [12]byte
+	if _, err := io.ReadFull(server, version[:]); err != nil {
+		return false
+	}
+	var major, minor int
+	if _, err := fmt.Sscanf(string(version[:]), "RFB %03d.%03d\n", &major, &minor); err != nil {
+		return false
+	}
+	if major == 3 && minor < 7 {
+		if _, err := io.WriteString(server, "RFB 003.003\n"); err != nil {
+			return false
+		}
+		var choice [4]byte
+		_, err := io.ReadFull(server, choice[:])
+		return err == nil && binary.BigEndian.Uint32(choice[:]) == none
+	}
+	if _, err := io.WriteString(server, "RFB 003.008\n"); err != nil {
+		return false
+	}
+	var count [1]byte
+	if _, err := io.ReadFull(server, count[:]); err != nil || count[0] == 0 {
+		return false
+	}
+	offered := make([]byte, count[0])
+	_, err := io.ReadFull(server, offered)
+	return err == nil && bytes.IndexByte(offered, none) >= 0
+}
 
 // LocalOnly reports a server that only this device itself can reach.
 func LocalOnly() bool {

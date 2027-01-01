@@ -173,7 +173,7 @@ func screenReport(state *config.State) *hub.ScreenReport {
 	localOnly := screen.LocalOnly()
 	return &hub.ScreenReport{
 		Port: port, HostKeys: ssh.HostKeys, LocalOnly: localOnly,
-		NoPassword: localOnly && state.ScreenLocal && screen.Managed(),
+		NoPassword: localOnly && state.ScreenLocal && screen.NeedsNoPassword(),
 	}
 }
 

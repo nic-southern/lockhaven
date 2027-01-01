@@ -1,6 +1,7 @@
 package screen
 
 import (
+	"io"
 	"strings"
 	"testing"
 )
@@ -51,5 +52,32 @@ func TestScreenStaysOnTheDeviceWithoutAPassword(t *testing.T) {
 	shared := strings.Join(serverArgs(display{name: ":0"}, "10.80.0.9"), " ")
 	if !strings.Contains(shared, "-listen 10.80.0.9 -passwdfile") || strings.Contains(shared, "-nopw") {
 		t.Errorf("shared: %s", shared)
+	}
+}
+
+func TestOffersNoPassword(t *testing.T) {
+	cases := map[string]struct {
+		server string
+		want   bool
+	}{
+		"no password":             {"RFB 003.008\n\x01\x01", true},
+		"password":                {"RFB 003.008\n\x01\x02", false},
+		"either":                  {"RFB 003.008\n\x02\x02\x01", true},
+		"refused":                 {"RFB 003.008\n\x00", false},
+		"old, no password":        {"RFB 003.003\n\x00\x00\x00\x01", true},
+		"old, password":           {"RFB 003.003\n\x00\x00\x00\x02", false},
+		"stops halfway":           {"RFB 003.008\n\x02\x01", false},
+		"something else entirely": {"SSH-2.0-OpenSSH_10.0\r\n", false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := struct {
+				io.Reader
+				io.Writer
+			}{strings.NewReader(c.server), io.Discard}
+			if got := offersNoPassword(server); got != c.want {
+				t.Fatalf("got %v", got)
+			}
+		})
 	}
 }
