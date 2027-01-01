@@ -238,6 +238,30 @@ func TestHubCannotReplaceSigningKeys(t *testing.T) {
 	}
 }
 
+func TestMovesToAP384SigningKeyOnceAllowed(t *testing.T) {
+	const kind = "ecdsa-sha2-nistp384"
+	blob := "\x00\x00\x00\x13" + kind + "\x00\x00\x00\x08nistp384\x00\x00\x00\x61\x04" + strings.Repeat("a", 96)
+	p384 := kind + " " + base64.StdEncoding.EncodeToString([]byte(blob))
+
+	s := newServer(t)
+	state := s.Apply(on(trustedKey("a")), nil)
+	expect(t, state, StatusReady)
+	before := s.files()
+
+	refused := s.Apply(on(p384), state)
+	expect(t, refused, StatusFailed)
+	if s.files() != before {
+		t.Fatal("replaced the signing key without being allowed to")
+	}
+
+	refused.AcceptNewKeys = true
+	next := s.Apply(on(p384), refused)
+	expect(t, next, StatusReady)
+	if next.AcceptNewKeys || next.PinnedKeys[0] != p384 {
+		t.Fatalf("state %+v", next)
+	}
+}
+
 func TestStaysOnWhenItIsTheOnlyLogin(t *testing.T) {
 	s := newServer(t)
 	state := s.Apply(on(trustedKey("a")), nil)

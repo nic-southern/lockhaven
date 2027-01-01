@@ -39,6 +39,11 @@ output "deploy_role_arn" {
 }
 
 output "ssh_certificate_key_arn" {
-  description = "Value for SSH_CA_KMS_KEY_ID, when ssh_certificate_key is set"
+  description = "The older P-256 signing key, when ssh_certificate_key is set"
   value       = one(aws_kms_key.ssh_certificates[*].arn)
+}
+
+output "ssh_certificate_key_p384_arn" {
+  description = "Value for SSH_CA_KMS_KEY_ID, when ssh_certificate_key_p384 is set"
+  value       = one(aws_kms_key.ssh_certificates_p384[*].arn)
 }

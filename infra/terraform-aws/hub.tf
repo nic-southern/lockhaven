@@ -115,12 +115,15 @@ data "aws_iam_policy_document" "hub" {
   }
 
   dynamic "statement" {
-    for_each = aws_kms_key.ssh_certificates
+    for_each = var.ssh_certificate_key || var.ssh_certificate_key_p384 ? [1] : []
 
     content {
-      sid       = "SignSshCertificates"
-      actions   = ["kms:GetPublicKey", "kms:Sign"]
-      resources = [statement.value.arn]
+      sid     = "SignSshCertificates"
+      actions = ["kms:GetPublicKey", "kms:Sign"]
+      resources = concat(
+        aws_kms_key.ssh_certificates[*].arn,
+        aws_kms_key.ssh_certificates_p384[*].arn,
+      )
     }
   }
 }
