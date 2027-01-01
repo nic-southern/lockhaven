@@ -358,6 +358,8 @@ export default function RisksPage() {
         assetsInRiskScope(assetsQuery.data ?? [], parsed.data).map((asset) => {
           const model = models.find((entry) => entry.id === asset.deviceModelId)
           return {
+            id: asset.id,
+            parentAssetId: asset.parentAssetId,
             modelReplacementCost: model?.replacementCost ?? null,
             modelPurchaseCost: model?.purchaseCost ?? null,
             assetPurchaseCost: asset.purchaseCost,

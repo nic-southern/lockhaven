@@ -67,8 +67,34 @@ export function centsToMoney(cents: number): string {
   return (cents / 100).toFixed(2)
 }
 
+/**
+ * Parts whose folder is in `rows` and has its own price, keyed by part id with
+ * the folder as the value. The folder's price covers what is inside it, so
+ * adding the part as well would count it twice. A folder with no price, such
+ * as a rack, covers nothing. Pass only the rows being added up: a part still
+ * counts when its folder is out of scope.
+ */
+export function findPartsCoveredByFolder<
+  T extends AssetRiskCostInput & { id: string; parentAssetId: string | null },
+>(rows: readonly T[]): Map<string, T> {
+  const priced = new Map<string, T>()
+  for (const row of rows) {
+    if ((moneyToCents(resolveAssetValue(row)?.amount) ?? 0) > 0) {
+      priced.set(row.id, row)
+    }
+  }
+  const covered = new Map<string, T>()
+  for (const row of rows) {
+    const folder = row.parentAssetId ? priced.get(row.parentAssetId) : undefined
+    if (folder) covered.set(row.id, folder)
+  }
+  return covered
+}
+
 export type AssetRiskRowInput = {
   id: string
+  /** The folder this asset is in, such as a cabinet. */
+  parentAssetId: string | null
   tag: string
   status: string
   linked: boolean
@@ -110,6 +136,8 @@ export type InstalledValueSummary = {
   inServiceCount: number
   withCostCount: number
   noCostCount: number
+  /** Parts left out because the price of their folder covers them. */
+  coveredCount: number
   /** Sum of resolveAssetValue (replacement preferred). */
   totalInstalledValue: string
   /** Sum of purchase-only costs; assets with only replacement cost contribute 0. */
@@ -137,7 +165,8 @@ type SiteAccumulator = {
  * Site / org installed-value rollup for in-service assets assigned to a site
  * (device link not required). Uses the same cost resolution as expected loss.
  * Missing cost is fail-closed — excluded from dollar totals and counted as
- * “no cost set.”
+ * “no cost set.” Parts inside a priced folder are left out too, and counted in
+ * `coveredCount`.
  */
 export function summarizeInstalledValue(
   rows: AssetRiskRowInput[],
@@ -154,6 +183,7 @@ export function summarizeInstalledValue(
   let totalInstalledCents = 0
   let totalPurchaseCents = 0
   let noCostCount = 0
+  const covered = findPartsCoveredByFolder(eligible)
   const bySite = new Map<string, SiteAccumulator>()
 
   function siteKey(siteId: string | null) {
@@ -180,6 +210,7 @@ export function summarizeInstalledValue(
   for (const row of eligible) {
     const site = ensureSite(row)
     site.inServiceCount += 1
+    if (covered.has(row.id)) continue
 
     const resolved = resolveAssetValue({
       modelReplacementCost: row.modelReplacementCost,
@@ -252,6 +283,7 @@ export function summarizeInstalledValue(
     inServiceCount: eligible.length,
     withCostCount: lines.length,
     noCostCount,
+    coveredCount: covered.size,
     totalInstalledValue: centsToMoney(totalInstalledCents),
     totalPurchaseValue: centsToMoney(totalPurchaseCents),
     sites,

@@ -1,9 +1,16 @@
-import { centsToMoney, moneyToCents, resolveAssetValue } from "./asset-risk"
+import {
+  centsToMoney,
+  findPartsCoveredByFolder,
+  moneyToCents,
+  resolveAssetValue,
+} from "./asset-risk"
 import { parseIsoDate, resolveAssetLifecycle, type AssetStatus } from "./assets"
 import { utcDayStart } from "./reporting"
 
 export type ReplacementPlanRow = {
   id: string
+  /** The folder this asset is in, such as a cabinet. */
+  parentAssetId: string | null
   tag: string
   status: AssetStatus
   siteName: string | null
@@ -33,6 +40,8 @@ export type ReplacementPlanLine = {
   reason: ReplacementReason | null
   overdue: boolean
   cost: string | null
+  /** Tag of the folder whose price covers this part, so `cost` is null. */
+  coveredByTag: string | null
   annualCost: string | null
 }
 
@@ -68,12 +77,32 @@ export function resolveReplaceBy(
   return retireOn ? { date: retireOn, reason: "retirement" } : null
 }
 
-/** Yearly replacement budget for assets in service or in maintenance. */
+function planPeriod(row: ReplacementPlanRow, now: Date) {
+  const replace = resolveReplaceBy(row, now)
+  const due = parseIsoDate(replace?.date)
+  const overdue = due !== null && due.getTime() <= utcDayStart(now).getTime()
+  const key = !due ? "none" : overdue ? "overdue" : String(due.getUTCFullYear())
+  return { replace, due, overdue, key }
+}
+
+// Overdue first, then by year, with undated assets last.
+function periodRank(key: string) {
+  return key === "overdue" ? 0 : key === "none" ? Infinity : Number(key)
+}
+
+/**
+ * Yearly replacement budget for assets in service or in maintenance. A part
+ * inside a priced folder is replaced with the folder, so it adds no cost of its
+ * own unless it falls due in an earlier period and has to be bought separately.
+ */
 export function planReplacements(
   rows: readonly ReplacementPlanRow[],
   now: Date
 ): ReplacementPlan {
-  const today = utcDayStart(now).getTime()
+  const planned = rows.filter(
+    (row) => row.status === "in_service" || row.status === "maintenance"
+  )
+  const folders = findPartsCoveredByFolder(planned)
   const periods = new Map<
     string,
     { assetCount: number; noCostCount: number; cents: number }
@@ -84,17 +113,16 @@ export function planReplacements(
   let noCostCount = 0
   let noDateCount = 0
 
-  for (const row of rows) {
-    if (row.status !== "in_service" && row.status !== "maintenance") continue
-    const replace = resolveReplaceBy(row, now)
-    const due = parseIsoDate(replace?.date)
-    const overdue = due !== null && due.getTime() <= today
-    const key = !due
-      ? "none"
-      : overdue
-        ? "overdue"
-        : String(due.getUTCFullYear())
-    const cents = moneyToCents(resolveAssetValue(row)?.amount)
+  for (const row of planned) {
+    const { replace, due, overdue, key } = planPeriod(row, now)
+    const folder = folders.get(row.id)
+    const coveredByTag =
+      folder && periodRank(planPeriod(folder, now).key) <= periodRank(key)
+        ? folder.tag
+        : null
+    const cents = coveredByTag
+      ? null
+      : moneyToCents(resolveAssetValue(row)?.amount)
     const annual = moneyToCents(row.assetAnnualCost ?? row.modelAnnualCost)
 
     const period = periods.get(key) ?? {
@@ -103,10 +131,11 @@ export function planReplacements(
       cents: 0,
     }
     period.assetCount += 1
-    if (cents === null) {
+    if (cents !== null) period.cents += cents
+    else if (!coveredByTag) {
       period.noCostCount += 1
       noCostCount += 1
-    } else period.cents += cents
+    }
     periods.set(key, period)
 
     if (!due) noDateCount += 1
@@ -122,13 +151,11 @@ export function planReplacements(
       reason: replace?.reason ?? null,
       overdue,
       cost: cents === null ? null : centsToMoney(cents),
+      coveredByTag,
       annualCost: annual === null ? null : centsToMoney(annual),
     })
   }
 
-  // Overdue first, then by year, with undated assets last.
-  const rank = (key: string) =>
-    key === "overdue" ? 0 : key === "none" ? Infinity : Number(key)
   lines.sort(
     (left, right) =>
       (left.replaceBy ?? "9999").localeCompare(right.replaceBy ?? "9999") ||
@@ -142,7 +169,7 @@ export function planReplacements(
     annualCost: centsToMoney(annualCents),
     noAnnualCostCount,
     periods: [...periods.entries()]
-      .sort(([left], [right]) => rank(left) - rank(right))
+      .sort(([left], [right]) => periodRank(left) - periodRank(right))
       .map(([period, entry]) => ({
         period,
         assetCount: entry.assetCount,

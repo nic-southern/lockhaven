@@ -27,7 +27,13 @@ const base: RiskCalculationInput = {
   treatedEventYears: null,
   scopeMissing: false,
 }
-const cost = (value: string | null) => ({
+const cost = (
+  value: string | null,
+  id = "asset",
+  parentAssetId: string | null = null
+) => ({
+  id,
+  parentAssetId,
   modelReplacementCost: value,
   modelPurchaseCost: null,
   assetPurchaseCost: null,
@@ -48,6 +54,23 @@ test("calculateRisk works out SLE, ARO and ALE", () => {
   const all = calculateRisk({ ...base, lossUnit: "all_assets" }, assets)
   assert.equal(all.assetValue, "4000.00")
   assert.equal(all.annualLossExpectancy, "800.00")
+})
+
+test("calculateRisk counts a priced folder and not its parts", () => {
+  const cabinet = cost("3000", "cabinet")
+  const part = cost("1000", "part", "cabinet")
+  const both = calculateRisk({ ...base, lossUnit: "all_assets" }, [
+    cabinet,
+    part,
+    cost(null, "unpriced", "cabinet"),
+  ])
+  assert.equal(both.assetValue, "3000.00")
+  assert.equal(both.assetCount, 1)
+  assert.equal(both.assetsWithoutCost, 0)
+  assert.equal(calculateRisk(base, [cabinet, part]).assetValue, "3000.00")
+
+  // A risk limited to the part's model doesn't have the cabinet in scope.
+  assert.equal(calculateRisk(base, [part]).assetValue, "1000.00")
 })
 
 test("calculateRisk never fills in a missing input", () => {
@@ -178,6 +201,7 @@ test("formatRiskCsv puts sources beside figures and defuses formulas", () => {
 test("planReplacements groups by year and uses the earlier date", () => {
   const row: ReplacementPlanRow = {
     id: "1",
+    parentAssetId: null,
     tag: "A",
     status: "in_service",
     siteName: null,
@@ -222,6 +246,65 @@ test("planReplacements groups by year and uses the earlier date", () => {
   assert.equal(plan.lines[1].reason, "end_of_support")
   assert.equal(plan.annualCost, "45.00")
   assert.equal(plan.noAnnualCostCount, 1)
+})
+
+test("planReplacements leaves out parts replaced with their folder", () => {
+  const cabinet: ReplacementPlanRow = {
+    id: "cabinet",
+    parentAssetId: null,
+    tag: "CAB-1",
+    status: "in_service",
+    siteName: null,
+    deviceModelName: null,
+    purchaseDate: null,
+    retireAfterMonths: null,
+    retireOn: "2030-06-01",
+    modelDefaultPurchaseDate: null,
+    modelRetireAfterMonths: null,
+    modelEndOfSupportOn: null,
+    modelReplacementCost: "3000",
+    modelPurchaseCost: null,
+    assetPurchaseCost: null,
+    modelAnnualCost: null,
+    assetAnnualCost: null,
+  }
+  const part = { ...cabinet, parentAssetId: "cabinet" }
+  const plan = planReplacements(
+    [
+      cabinet,
+      // Due in the same year as the cabinet, with no date, and two years early.
+      { ...part, id: "p1", tag: "SAME", modelReplacementCost: "400" },
+      { ...part, id: "p2", tag: "UNDATED", retireOn: null },
+      {
+        ...part,
+        id: "p3",
+        tag: "EARLY",
+        retireOn: "2028-01-01",
+        modelReplacementCost: "500",
+        modelAnnualCost: "20",
+      },
+    ],
+    new Date("2027-01-01T00:00:00Z")
+  )
+  assert.deepEqual(
+    plan.periods.map((entry) => [entry.period, entry.assetCount, entry.cost]),
+    [
+      ["2028", 1, "500.00"],
+      ["2030", 2, "3000.00"],
+      ["none", 1, "0.00"],
+    ]
+  )
+  assert.equal(plan.noCostCount, 0)
+  assert.equal(plan.annualCost, "20.00")
+  assert.deepEqual(
+    plan.lines.map((line) => [line.tag, line.cost, line.coveredByTag]),
+    [
+      ["EARLY", "500.00", null],
+      ["CAB-1", "3000.00", null],
+      ["SAME", null, "CAB-1"],
+      ["UNDATED", null, "CAB-1"],
+    ]
+  )
 })
 
 test("parseAssetBulkCsv reports only the columns a file has", () => {

@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import {
   centsToMoney,
+  findPartsCoveredByFolder,
   moneyToCents,
   resolveAssetValue,
   type AssetRiskRowInput,
@@ -350,12 +351,18 @@ export function assetsInRiskScope<
 
 type AssetCosts = Pick<
   AssetRiskRowInput,
-  "modelReplacementCost" | "modelPurchaseCost" | "assetPurchaseCost"
+  | "id"
+  | "parentAssetId"
+  | "modelReplacementCost"
+  | "modelPurchaseCost"
+  | "assetPurchaseCost"
 >
 
 /**
  * Quantitative risk figures. Nothing is assumed: when an input is missing, the
- * figures that need it are null and `missing` names the gap.
+ * figures that need it are null and `missing` names the gap. A part inside a
+ * priced folder that is also in scope is left out, since the folder's price
+ * covers it.
  */
 export function calculateRisk(
   risk: RiskCalculationInput,
@@ -368,10 +375,12 @@ export function calculateRisk(
   if (risk.valueBasis === "manual") {
     valueCents = moneyToCents(risk.manualValue)
   } else if (!risk.scopeMissing) {
-    assetCount = scopedAssets.length
+    const covered = findPartsCoveredByFolder(scopedAssets)
+    assetCount = scopedAssets.length - covered.size
     let total = 0
     let priced = 0
     for (const asset of scopedAssets) {
+      if (covered.has(asset.id)) continue
       const cents = moneyToCents(resolveAssetValue(asset)?.amount)
       if (cents === null) assetsWithoutCost += 1
       else {

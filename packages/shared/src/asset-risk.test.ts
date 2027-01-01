@@ -76,6 +76,7 @@ test("resolvePurchaseValue ignores replacement and prefers model purchase", () =
 const installedValueFixture = [
   {
     id: "a1",
+    parentAssetId: null as string | null,
     tag: "LH-AAA",
     status: "in_service" as const,
     linked: true,
@@ -90,6 +91,7 @@ const installedValueFixture = [
   },
   {
     id: "a2",
+    parentAssetId: null as string | null,
     tag: "LH-BBB",
     status: "in_service" as const,
     linked: true,
@@ -104,6 +106,7 @@ const installedValueFixture = [
   },
   {
     id: "a3",
+    parentAssetId: null as string | null,
     tag: "LH-CCC",
     status: "in_service" as const,
     linked: true,
@@ -118,6 +121,7 @@ const installedValueFixture = [
   },
   {
     id: "a4",
+    parentAssetId: null as string | null,
     tag: "LH-DDD",
     status: "stock" as const,
     linked: true,
@@ -132,6 +136,7 @@ const installedValueFixture = [
   },
   {
     id: "a5",
+    parentAssetId: null as string | null,
     tag: "LH-EEE",
     status: "in_service" as const,
     linked: false,
@@ -179,4 +184,41 @@ test("summarizeInstalledValue org rollup sums sites and ignores stock only", () 
   assert.equal(floorB?.totalInstalledValue, "1200.00")
   assert.equal(floorB?.totalPurchaseValue, "1050.00")
   assert.equal(floorB?.inServiceCount, 2)
+})
+
+test("summarizeInstalledValue counts a priced folder and not its parts", () => {
+  const [pc, unpriced] = installedValueFixture
+  const folder = { ...pc, id: "f1", tag: "CAB-1", modelReplacementCost: "3000" }
+  const rows = [
+    folder,
+    { ...pc, parentAssetId: "f1" },
+    { ...unpriced, parentAssetId: "f1" },
+  ]
+  const summary = summarizeInstalledValue(rows)
+  assert.equal(summary.totalInstalledValue, "3000.00")
+  assert.equal(summary.totalPurchaseValue, "800.00")
+  assert.equal(summary.inServiceCount, 3)
+  assert.equal(summary.coveredCount, 2)
+  assert.equal(summary.noCostCount, 0)
+  assert.equal(summary.sites[0]?.totalInstalledValue, "3000.00")
+  assert.deepEqual(
+    summary.lines.map((line) => line.tag),
+    ["CAB-1"]
+  )
+
+  // A folder without a price, or one not in service, covers nothing.
+  const rack = {
+    ...folder,
+    modelReplacementCost: null,
+    modelPurchaseCost: null,
+  }
+  for (const other of [
+    rack,
+    { ...rack, modelReplacementCost: "0" },
+    { ...folder, status: "stock" as const },
+  ]) {
+    const result = summarizeInstalledValue([other, ...rows.slice(1)])
+    assert.equal(result.totalInstalledValue, "1000.00")
+    assert.equal(result.coveredCount, 0)
+  }
 })
