@@ -42,9 +42,7 @@ function Column({
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {title}
-        </p>
+        <p className="text-xs font-medium text-muted-foreground">{title}</p>
         <Badge variant="secondary" className="tabular-nums">
           {routes.length}
         </Badge>

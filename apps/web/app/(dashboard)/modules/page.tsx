@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { toast } from "sonner"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { PlusIcon, Trash2Icon, XIcon } from "lucide-react"
 
 import {
   agentCollectorTypeLabels,
@@ -203,9 +204,8 @@ export default function ModulesPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        badge="Operate"
         title="Modules"
-        description="Ask enrolled devices to report chosen facts. Modules never run uploaded programs."
+        description="A module is a list of facts for devices to report, such as whether a process is running or what a file says. Modules read from the device and can't run programs."
         actions={
           canManage && organizations[0] ? (
             <Button
@@ -236,13 +236,18 @@ export default function ModulesPage() {
       ) : (
         <SectionCard
           title="Modules"
-          description="Only organization admins can create or attach modules. Devices report facts on the next check-in."
+          description="Assign a module here to a whole organization or a site. To pick single devices, select them on the Devices page and choose Modules."
+          actions={
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/devices">Open Devices</Link>
+            </Button>
+          }
         >
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Collects</TableHead>
+                <TableHead>Reports</TableHead>
                 <TableHead className="hidden sm:table-cell">
                   Assigned to
                 </TableHead>
@@ -263,8 +268,19 @@ export default function ModulesPage() {
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {item.collectors.map((collector) => (
-                        <Badge key={collector.id} variant="outline">
-                          {agentCollectorTypeLabels[collector.type]}
+                        <Badge
+                          key={collector.id}
+                          variant="outline"
+                          className="max-w-[18rem]"
+                        >
+                          <span className="truncate">
+                            {agentCollectorTypeLabels[collector.type]}:{" "}
+                            <span className="font-mono">
+                              {collector.type === "process_running"
+                                ? collector.process
+                                : collector.path}
+                            </span>
+                          </span>
                         </Badge>
                       ))}
                     </div>
@@ -275,29 +291,31 @@ export default function ModulesPage() {
                         Not assigned
                       </span>
                     ) : (
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap gap-1">
                         {item.assignments.map((assignment) => (
-                          <div
+                          <Badge
                             key={assignment.id}
-                            className="flex items-center gap-2"
+                            variant="secondary"
+                            className="gap-1"
                           >
-                            <span>
-                              {assignment.scope === "organization"
-                                ? "Whole organization"
-                                : assignment.scope === "site"
-                                  ? assignment.siteName || "Site"
-                                  : assignment.deviceName || "Device"}
-                            </span>
+                            {assignment.scope === "organization"
+                              ? "Whole organization"
+                              : assignment.scope === "site"
+                                ? `Site: ${assignment.siteName || "Site"}`
+                                : assignment.deviceName || "Device"}
                             {canManage ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
+                              <button
+                                type="button"
+                                className="rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 onClick={() => setUnassignId(assignment.id)}
                               >
-                                Remove
-                              </Button>
+                                <XIcon className="size-3" />
+                                <span className="sr-only">
+                                  Remove this assignment
+                                </span>
+                              </button>
                             ) : null}
-                          </div>
+                          </Badge>
                         ))}
                       </div>
                     )}

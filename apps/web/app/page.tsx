@@ -95,7 +95,7 @@ function Metric({ tile, loading }: { tile: MorningOpsTile; loading: boolean }) {
   const body = (
     <div className="flex h-full flex-col gap-2 rounded-xl border border-border/80 bg-card p-3.5 transition-colors group-hover:bg-muted/40 sm:gap-3 sm:p-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase sm:text-xs">
+        <span className="truncate text-xs font-medium text-muted-foreground">
           {tile.label}
         </span>
         <Icon
@@ -296,7 +296,7 @@ function Overview() {
         >
           <div className="flex h-full flex-col gap-2 rounded-xl border border-border/80 bg-card/60 p-3.5 transition-colors group-hover:bg-muted/40 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase sm:text-xs">
+              <span className="truncate text-xs font-medium text-muted-foreground">
                 Online now
               </span>
               <WifiIcon className="size-4 shrink-0 text-emerald-500" />
@@ -321,7 +321,7 @@ function Overview() {
         >
           <div className="flex h-full flex-col gap-2 rounded-xl border border-border/80 bg-card/60 p-3.5 transition-colors group-hover:bg-muted/40 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[11px] font-medium tracking-wide text-muted-foreground uppercase sm:text-xs">
+              <span className="truncate text-xs font-medium text-muted-foreground">
                 Needs attention
               </span>
               <AlertTriangleIcon

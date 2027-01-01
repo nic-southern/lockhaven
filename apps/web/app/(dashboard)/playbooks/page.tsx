@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { ArrowRightIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
 import {
   alertKindLabels,
@@ -22,7 +22,6 @@ import { FormField } from "@/components/dashboard/form-field"
 import { PageHeader } from "@/components/dashboard/page-header"
 import { SectionCard } from "@/components/dashboard/section-card"
 import { SelectField } from "@/components/dashboard/select-field"
-import { StatStrip } from "@/components/dashboard/stat-strip"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -47,6 +46,7 @@ import {
 import { formatRelativeTime } from "@/lib/dashboard"
 import { trpc } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
+import { cn } from "@/lib/utils"
 
 type PlaybookForm = {
   id?: string
@@ -184,9 +184,8 @@ export default function PlaybooksPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        badge="Operate"
         title="Playbooks"
-        description="Map an alert to an allowed device action, or let a location run its after-hours steps when it closes. Reboot and agent update wait until the location is closed when hours are set. Playbooks never run custom scripts."
+        description="When a chosen alert opens, a playbook runs one of three actions on the device: restart it, restart its agent, or update its agent."
         actions={
           canManage && organizations[0] ? (
             <Button
@@ -201,207 +200,152 @@ export default function PlaybooksPage() {
       />
 
       {loading ? (
-        <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-24 rounded-xl" />
-            <Skeleton className="h-24 rounded-xl" />
-          </div>
-          <Skeleton className="h-64 rounded-xl" />
-        </div>
+        <Skeleton className="h-64 rounded-xl" />
       ) : (
         <>
-          <StatStrip
-            items={[
-              {
-                label: "Playbooks",
-                value: overviewQuery.data?.playbookCount ?? 0,
-              },
-              {
-                label: "On",
-                value: overviewQuery.data?.enabledCount ?? 0,
-              },
-              {
-                label: "Needs review",
-                value: overviewQuery.data?.pendingApprovalCount ?? 0,
-              },
-              {
-                label: "Queued",
-                value: overviewQuery.data?.queuedCount ?? 0,
-              },
-            ]}
-          />
+          {(overviewQuery.data?.pendingApprovalCount ?? 0) > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+              <p className="text-sm">
+                {overviewQuery.data!.pendingApprovalCount === 1
+                  ? "1 action is waiting for approval."
+                  : `${overviewQuery.data!.pendingApprovalCount} actions are waiting for approval.`}
+              </p>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/approvals">Review</Link>
+              </Button>
+            </div>
+          ) : null}
 
           <SectionCard
-            title="Playbooks"
-            description="When a matching alert opens, the hub queues one allowed action on the device."
+            title="Your playbooks"
+            description="Each alert is handled once. The action runs the next time the device checks in."
           >
             {(playbooksQuery.data?.length ?? 0) === 0 ? (
               <EmptyState
                 title="No playbooks yet"
                 description={
                   canManage
-                    ? "Create a playbook to restart or update a device when a specific alert opens."
+                    ? "For example: when an agent is outdated, update it."
                     : "No playbooks have been set up yet."
                 }
                 bordered={false}
+                action={
+                  canManage && organizations[0] ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setForm(emptyForm(organizations[0]!.id))}
+                    >
+                      <PlusIcon />
+                      New playbook
+                    </Button>
+                  ) : null
+                }
               />
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Alert</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead className="hidden sm:table-cell">
-                      Scope
-                    </TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Approval
-                    </TableHead>
-                    {canManage ? <TableHead>Manage</TableHead> : null}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {playbooksQuery.data?.map((playbook) => (
-                    <TableRow key={playbook.id}>
-                      <TableCell>
-                        <div className="flex min-w-0 flex-col">
-                          <span className="font-medium">{playbook.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {playbook.enabled ? "On" : "Off"}
-                            {` · ${playbook.cooldownMinutes} min cooldown`}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>{playbook.alertKindLabel}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{playbook.actionLabel}</Badge>
-                      </TableCell>
-                      <TableCell className="hidden sm:table-cell">
-                        {playbook.siteName ?? "All sites"}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        {playbook.requireApproval ? "Required" : "Automatic"}
-                      </TableCell>
-                      {canManage ? (
-                        <TableCell>
-                          <div className="flex flex-wrap gap-1">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                setForm({
-                                  id: playbook.id,
-                                  organizationId: playbook.organizationId,
-                                  siteId: playbook.siteId ?? "",
-                                  name: playbook.name,
-                                  alertKind: playbook.alertKind,
-                                  action: playbook.action,
-                                  enabled: playbook.enabled,
-                                  requireApproval: playbook.requireApproval,
-                                  cooldownMinutes: String(
-                                    playbook.cooldownMinutes
-                                  ),
-                                })
-                              }
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setDeleteId(playbook.id)}
-                            >
-                              <Trash2Icon />
-                              <span className="sr-only">Remove</span>
-                            </Button>
-                          </div>
-                        </TableCell>
-                      ) : null}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </SectionCard>
-
-          <SectionCard
-            title="After-hours runs"
-            description="Locations that opt in run their steps once each time they close. Turn this on per location under Locations."
-            actions={
-              <Button asChild variant="ghost" size="sm">
-                <Link href="/sites">Locations</Link>
-              </Button>
-            }
-          >
-            {(afterHoursRunsQuery.data?.length ?? 0) === 0 ? (
-              <EmptyState
-                title="No after-hours runs yet"
-                description="Runs appear here after a location with after-hours steps closes for the day."
-                bordered={false}
-              />
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>When</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead className="hidden sm:table-cell">
-                      Steps
-                    </TableHead>
-                    <TableHead className="hidden md:table-cell">
-                      Devices
-                    </TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {afterHoursRunsQuery.data?.map((run) => (
-                    <TableRow key={run.id}>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                        {formatRelativeTime(run.createdAt)}
-                      </TableCell>
-                      <TableCell>{run.siteName ?? "Location"}</TableCell>
-                      <TableCell className="hidden sm:table-cell">
-                        {run.stepsLabel}
-                      </TableCell>
-                      <TableCell className="hidden text-sm md:table-cell">
-                        {run.queuedDeviceCount} queued
-                        {run.skippedDeviceCount > 0
-                          ? ` · ${run.skippedDeviceCount} skipped`
+              <ul className="flex flex-col divide-y">
+                {playbooksQuery.data?.map((playbook) => (
+                  <li
+                    key={playbook.id}
+                    className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div
+                      className={cn(
+                        "flex min-w-0 flex-col gap-2",
+                        !playbook.enabled && "opacity-60"
+                      )}
+                    >
+                      <span className="font-medium">{playbook.name}</span>
+                      <p className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                        When
+                        <Badge variant="outline" className="text-foreground">
+                          {playbook.alertKindLabel}
+                        </Badge>
+                        opens at
+                        <Badge variant="outline" className="text-foreground">
+                          {playbook.siteName ?? "any site"}
+                        </Badge>
+                        <ArrowRightIcon className="size-3.5" />
+                        <Badge>{playbook.actionLabel}</Badge>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {playbook.requireApproval
+                          ? "Asks for approval first"
+                          : "Runs without asking"}
+                        {playbook.cooldownMinutes > 0
+                          ? ` · at most once every ${playbook.cooldownMinutes} minutes per device`
                           : ""}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-1">
-                          <Badge
-                            variant={
-                              run.status === "queued" ||
-                              run.status === "pending_approval"
-                                ? "default"
-                                : "outline"
+                      </p>
+                    </div>
+                    {canManage ? (
+                      <div className="flex shrink-0 items-center gap-2">
+                        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                          {playbook.enabled ? "On" : "Off"}
+                          <Switch
+                            aria-label={`${playbook.name} on`}
+                            checked={playbook.enabled}
+                            disabled={updatePlaybook.isPending}
+                            onCheckedChange={(enabled) =>
+                              updatePlaybook.mutate({
+                                id: playbook.id,
+                                organizationId: playbook.organizationId,
+                                siteId: playbook.siteId,
+                                name: playbook.name,
+                                alertKind: playbook.alertKind,
+                                action: playbook.action,
+                                requireApproval: playbook.requireApproval,
+                                cooldownMinutes: playbook.cooldownMinutes,
+                                enabled,
+                              })
                             }
-                          >
-                            {run.statusLabel}
-                          </Badge>
-                          {run.cancelReasonLabel ? (
-                            <span className="text-xs text-muted-foreground">
-                              {run.cancelReasonLabel}
-                            </span>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                          />
+                        </label>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setForm({
+                              id: playbook.id,
+                              organizationId: playbook.organizationId,
+                              siteId: playbook.siteId ?? "",
+                              name: playbook.name,
+                              alertKind: playbook.alertKind,
+                              action: playbook.action,
+                              enabled: playbook.enabled,
+                              requireApproval: playbook.requireApproval,
+                              cooldownMinutes: String(playbook.cooldownMinutes),
+                            })
+                          }
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => setDeleteId(playbook.id)}
+                        >
+                          <Trash2Icon />
+                          <span className="sr-only">
+                            Remove {playbook.name}
+                          </span>
+                        </Button>
+                      </div>
+                    ) : (
+                      <Badge
+                        variant={playbook.enabled ? "secondary" : "outline"}
+                      >
+                        {playbook.enabled ? "On" : "Off"}
+                      </Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </SectionCard>
 
           <SectionCard
             title="Recent runs"
-            description="Each alert is handled once. Allowed actions wait for the next check-in."
+            description="What your playbooks did, newest first."
             actions={
               can("organization:admin") || can("site:admin") ? (
                 <Button asChild variant="ghost" size="sm">
@@ -471,6 +415,78 @@ export default function PlaybooksPage() {
                           {run.skipReasonLabel ? (
                             <span className="text-xs text-muted-foreground">
                               {run.skipReasonLabel}
+                            </span>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </SectionCard>
+
+          <SectionCard
+            title="After-hours runs"
+            description="Locations that opt in run their steps once each time they close. Turn this on per location under Locations."
+            actions={
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/sites">Locations</Link>
+              </Button>
+            }
+          >
+            {(afterHoursRunsQuery.data?.length ?? 0) === 0 ? (
+              <EmptyState
+                title="No after-hours runs yet"
+                description="Runs appear here after a location with after-hours steps closes for the day."
+                bordered={false}
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>When</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead className="hidden sm:table-cell">
+                      Steps
+                    </TableHead>
+                    <TableHead className="hidden md:table-cell">
+                      Devices
+                    </TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {afterHoursRunsQuery.data?.map((run) => (
+                    <TableRow key={run.id}>
+                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                        {formatRelativeTime(run.createdAt)}
+                      </TableCell>
+                      <TableCell>{run.siteName ?? "Location"}</TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        {run.stepsLabel}
+                      </TableCell>
+                      <TableCell className="hidden text-sm md:table-cell">
+                        {run.queuedDeviceCount} queued
+                        {run.skippedDeviceCount > 0
+                          ? ` · ${run.skippedDeviceCount} skipped`
+                          : ""}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Badge
+                            variant={
+                              run.status === "queued" ||
+                              run.status === "pending_approval"
+                                ? "default"
+                                : "outline"
+                            }
+                          >
+                            {run.statusLabel}
+                          </Badge>
+                          {run.cancelReasonLabel ? (
+                            <span className="text-xs text-muted-foreground">
+                              {run.cancelReasonLabel}
                             </span>
                           ) : null}
                         </div>

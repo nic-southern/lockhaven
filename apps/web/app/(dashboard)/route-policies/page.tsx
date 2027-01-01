@@ -400,7 +400,7 @@ export default function RoutePoliciesPage() {
             />
 
             <div className="flex flex-col gap-2">
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <p className="text-xs font-medium text-muted-foreground">
                 Published routes
               </p>
               {selected.entries.length === 0 ? (
@@ -419,7 +419,7 @@ export default function RoutePoliciesPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <p className="text-xs font-medium text-muted-foreground">
                 Devices on this policy
               </p>
               <DevicesTable

@@ -171,9 +171,7 @@ function EffectiveRoutesCard({
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              Tunnel
-            </p>
+            <p className="text-xs font-medium text-muted-foreground">Tunnel</p>
             {data.tunnelRoute ? (
               <RouteChip
                 entry={{ cidr: data.tunnelRoute, label: "Concentrator" }}
@@ -188,7 +186,7 @@ function EffectiveRoutesCard({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               Policy
               {data.policy ? (
                 <PolicyBadge

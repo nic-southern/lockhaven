@@ -3,17 +3,10 @@
 import * as React from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { ArrowRightIcon } from "lucide-react"
+import { ArrowRightIcon, SlidersHorizontalIcon } from "lucide-react"
 import type { ColumnFiltersState } from "@tanstack/react-table"
 
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AlertsTable } from "@/components/alerts/alerts-table"
 import { PageHeader } from "@/components/dashboard/page-header"
@@ -71,16 +64,26 @@ function AlertsContent() {
       <PageHeader
         badge="Alerts"
         title="Alerts"
-        description="Conditions that need a person: devices that went quiet, tunnels that changed address or flapped, blocked attempts to reach the hub, and control-plane failures."
+        description="Things that need a person, such as a device that went quiet or a disk that is nearly full."
         actions={
-          can("audit:view") ? (
-            <Button variant="outline" className="w-full sm:w-auto" asChild>
-              <Link href="/activity?f.eventType=alert_raised">
-                Alert history
-                <ArrowRightIcon />
-              </Link>
-            </Button>
-          ) : null
+          <>
+            {can("organization:admin") ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/settings/alerts">
+                  <SlidersHorizontalIcon />
+                  Alert policies
+                </Link>
+              </Button>
+            ) : null}
+            {can("audit:view") ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/activity?f.eventType=alert_raised">
+                  Alert history
+                  <ArrowRightIcon />
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -109,22 +112,17 @@ function AlertsContent() {
         ]}
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>All alerts</CardTitle>
-          <CardDescription>
-            Acknowledge an alert to show you are handling it; resolve it once
-            the condition is fixed. Both are recorded in the activity log.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <AlertsTable
-            variant="full"
-            initialColumnFilters={initial.filters}
-            initialStatus={initial.status}
-          />
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">
+          Acknowledge an alert to show you are on it, and resolve it once the
+          problem is fixed. Both go in the activity log.
+        </p>
+        <AlertsTable
+          variant="full"
+          initialColumnFilters={initial.filters}
+          initialStatus={initial.status}
+        />
+      </div>
     </div>
   )
 }

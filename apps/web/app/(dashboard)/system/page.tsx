@@ -139,7 +139,7 @@ export default function SystemPage() {
           >
             <table className="w-full min-w-[36rem] text-left text-sm">
               <thead>
-                <tr className="border-b text-xs tracking-wide text-muted-foreground uppercase">
+                <tr className="border-b text-xs text-muted-foreground">
                   <th className="py-2 pr-3 font-medium">Job</th>
                   <th className="py-2 pr-3 font-medium">State</th>
                   <th className="py-2 pr-3 font-medium">Last finished</th>
@@ -286,7 +286,7 @@ export default function SystemPage() {
           >
             <table className="w-full min-w-[28rem] text-left text-sm">
               <thead>
-                <tr className="border-b text-xs tracking-wide text-muted-foreground uppercase">
+                <tr className="border-b text-xs text-muted-foreground">
                   <th className="py-2 pr-3 font-medium">History</th>
                   <th className="py-2 pr-3 font-medium">Records</th>
                   <th className="py-2 pr-3 font-medium">Oldest</th>

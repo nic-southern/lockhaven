@@ -139,6 +139,7 @@ export const fleetRouter = createTRPCRouter({
         versions: [] as Array<{
           version: string
           count: number
+          behindCount: number
           behind: boolean
         }>,
         channels: [] as Array<{
@@ -178,6 +179,7 @@ export const fleetRouter = createTRPCRouter({
     let reportingCount = 0
     let behindCount = 0
 
+    const versionBehindCounts = new Map<string, number>()
     for (const row of deviceRows) {
       if (row.agentVersion) {
         reportingCount += 1
@@ -197,6 +199,12 @@ export const fleetRouter = createTRPCRouter({
       )
       if (desired && isAgentBehind(row.agentVersion, desired.version)) {
         behindCount += 1
+        if (row.agentVersion) {
+          versionBehindCounts.set(
+            row.agentVersion,
+            (versionBehindCounts.get(row.agentVersion) ?? 0) + 1
+          )
+        }
       }
     }
 
@@ -204,9 +212,10 @@ export const fleetRouter = createTRPCRouter({
       .map(([version, count]) => ({
         version,
         count,
-        behind: releases.some((release) =>
-          isAgentBehind(version, release.version)
-        ),
+        // A version is behind only for devices whose own channel and
+        // platform offer something newer, not when any channel does.
+        behindCount: versionBehindCounts.get(version) ?? 0,
+        behind: (versionBehindCounts.get(version) ?? 0) > 0,
       }))
       .sort(
         (left, right) =>
@@ -648,6 +657,33 @@ export const fleetRouter = createTRPCRouter({
         .where(scope.kind === "where" ? scope.condition : undefined)
         .orderBy(devices.displayName)
 
+      // Actions that are queued or already handed to the agent, so the page
+      // can show that something is on its way instead of looking idle.
+      const waiting =
+        rows.length > 0
+          ? await ctx.db
+              .select({
+                deviceId: deviceCommands.deviceId,
+                kind: deviceCommands.kind,
+              })
+              .from(deviceCommands)
+              .where(
+                and(
+                  inArray(
+                    deviceCommands.deviceId,
+                    rows.map((row) => row.id)
+                  ),
+                  inArray(deviceCommands.status, ["pending", "sent"])
+                )
+              )
+          : []
+      const waitingByDevice = new Map<string, string[]>()
+      for (const command of waiting) {
+        const kinds = waitingByDevice.get(command.deviceId) ?? []
+        if (!kinds.includes(command.kind)) kinds.push(command.kind)
+        waitingByDevice.set(command.deviceId, kinds)
+      }
+
       const mapped = rows.map((row) => {
         const channel = resolveAgentChannel(
           row.siteChannel,
@@ -671,6 +707,9 @@ export const fleetRouter = createTRPCRouter({
           channel,
           desiredVersion: desired?.version ?? null,
           behind,
+          waitingActions: (waitingByDevice.get(row.id) ?? []).filter(
+            isAgentCommandKind
+          ),
         }
       })
 
