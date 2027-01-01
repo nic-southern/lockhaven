@@ -22,6 +22,11 @@ import {
   accessSessionServiceTypeSchema,
 } from "@nms/shared"
 
+import {
+  INVENTORY_INSTRUCTIONS,
+  registerInventoryTools,
+} from "./connected-app-inventory"
+
 const FIND_DEFAULT = 25
 const FIND_MAX = 100
 /** Devices spelled out per session, so a large one doesn't flood the reply. */
@@ -139,11 +144,19 @@ const APPROVAL_ANSWERS = {
   expired: "Nobody answered in time. Ask the user before you try again.",
 }
 
-export function createConnectedAppServer(ctx: ApiContext, name: string) {
+export function createConnectedAppServer(
+  ctx: ApiContext,
+  name: string,
+  allowed: { inventory: boolean }
+) {
   const caller = appRouter.createCaller(ctx)
   const server = new McpServer(
-    { name, version: "1.0.0" },
-    { instructions: INSTRUCTIONS }
+    { name, version: "1.1.0" },
+    {
+      instructions: allowed.inventory
+        ? INSTRUCTIONS + INVENTORY_INSTRUCTIONS
+        : INSTRUCTIONS,
+    }
   )
 
   async function run(work: () => Promise<Record<string, unknown>>) {
@@ -165,7 +178,7 @@ export function createConnectedAppServer(ctx: ApiContext, name: string) {
     {
       title: "Find devices",
       description:
-        "Search the devices the user can see by name, serial number, site, tag or address. Returns ids for start_session.",
+        "Search the devices the user can see by name, hostname, serial number, site, tag or address. Returns ids for start_session.",
       inputSchema: z.object({
         search: z
           .string()
@@ -195,6 +208,7 @@ export function createConnectedAppServer(ctx: ApiContext, name: string) {
           devices: page.items.map((device) => ({
             id: device.id,
             name: device.displayName,
+            hostname: device.hostname,
             site: device.siteName,
             site_id: device.siteId,
             tags: device.tags,
@@ -511,6 +525,8 @@ export function createConnectedAppServer(ctx: ApiContext, name: string) {
         return { session_id: input.session_id, ended: result.ended > 0 }
       })
   )
+
+  if (allowed.inventory) registerInventoryTools(server, ctx, caller, run)
 
   return server
 }
