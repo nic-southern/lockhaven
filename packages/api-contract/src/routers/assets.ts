@@ -41,13 +41,14 @@ import {
   retireAfterMonthsSchema,
   normalizeTrackingTagPrefix,
   warrantyState,
+  type AssetCsvField,
   type AssetStatus,
 } from "@nms/shared"
 
 import { assertAuthorized, assertCanChangeDevicePlacement } from "../access"
 import { writeAuditEvent } from "../audit"
 import type { ApiContext } from "../context"
-import { siteBelongsToOrganization } from "../helpers"
+import { isUniqueViolation, siteBelongsToOrganization } from "../helpers"
 import {
   buildOrderBy,
   likePattern,
@@ -62,6 +63,13 @@ const moneySchema = z
   .string()
   .trim()
   .regex(/^-?\d+(\.\d{1,2})?$/, "Cost must be a number.")
+  .nullable()
+  .optional()
+
+const annualCostSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+(\.\d{1,2})?$/, "Cost must be a number.")
   .nullable()
   .optional()
 
@@ -86,6 +94,7 @@ const assetWriteInput = z.object({
   status: assetStatusSchema.optional(),
   purchaseDate: isoDateInput,
   purchaseCost: moneySchema,
+  annualCost: annualCostSchema,
   warrantyExpiresOn: isoDateInput,
   retireAfterMonths: retireAfterMonthsSchema,
   retireOn: isoDateInput,
@@ -93,23 +102,24 @@ const assetWriteInput = z.object({
   customFields: customFieldValuesSchema.optional(),
 })
 
+/** Fields that make sense to set on many assets at once. */
+const assetBulkInput = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(500),
+  deviceModelId: z.string().uuid().nullable().optional(),
+  status: assetStatusSchema.optional(),
+  purchaseDate: isoDateInput,
+  purchaseCost: moneySchema,
+  annualCost: annualCostSchema,
+  warrantyExpiresOn: isoDateInput,
+  retireAfterMonths: retireAfterMonthsSchema,
+  retireOn: isoDateInput,
+})
+
 const parentAssets = alias(assets, "parent_assets")
 
 function emptyToNull(value: string | null | undefined) {
   const trimmed = value?.trim()
   return trimmed ? trimmed : null
-}
-
-function isUniqueViolation(error: unknown) {
-  const seen = new Set<unknown>()
-  let current: unknown = error
-  while (current && typeof current === "object" && !seen.has(current)) {
-    seen.add(current)
-    const record = current as { code?: unknown; cause?: unknown }
-    if (record.code === "23505") return true
-    current = record.cause
-  }
-  return false
 }
 
 function uniqueAssetMessage() {
@@ -222,6 +232,7 @@ function publicAsset(
     deviceModelCode?: string | null
     modelDefaultPurchaseDate?: string | null
     modelRetireAfterMonths?: number | null
+    modelAnnualCost?: string | null
     parentTag?: string | null
     parentIsContainer?: boolean | null
     childCount?: number | null
@@ -251,6 +262,7 @@ function publicAsset(
     deviceModelCode: extras.deviceModelCode ?? null,
     modelDefaultPurchaseDate: extras.modelDefaultPurchaseDate ?? null,
     modelRetireAfterMonths: extras.modelRetireAfterMonths ?? null,
+    modelAnnualCost: extras.modelAnnualCost ?? null,
     parentTag: extras.parentTag ?? null,
     parentIsContainer: Boolean(extras.parentIsContainer),
     isContainer,
@@ -285,6 +297,7 @@ function assetBase(ctx: ApiContext) {
       deviceModelCode: deviceModels.model,
       modelDefaultPurchaseDate: deviceModels.defaultPurchaseDate,
       modelRetireAfterMonths: deviceModels.retireAfterMonths,
+      modelAnnualCost: deviceModels.annualCost,
       parentTag: parentAssets.tag,
       parentIsContainer: parentAssets.isContainer,
     })
@@ -337,6 +350,7 @@ function rowExtras(row: {
   deviceModelCode: string | null
   modelDefaultPurchaseDate: string | null
   modelRetireAfterMonths: number | null
+  modelAnnualCost: string | null
   parentTag: string | null
   parentIsContainer: boolean | null
 }) {
@@ -353,6 +367,7 @@ function rowExtras(row: {
     deviceModelCode: row.deviceModelCode,
     modelDefaultPurchaseDate: row.modelDefaultPurchaseDate,
     modelRetireAfterMonths: row.modelRetireAfterMonths,
+    modelAnnualCost: row.modelAnnualCost,
     parentTag: row.parentTag,
     parentIsContainer: row.parentIsContainer,
   }
@@ -661,6 +676,11 @@ export const assetsRouter = createTRPCRouter({
       }
       if (plan.action === "update") {
         const existing = await loadAsset(ctx, plan.assetId)
+        assertAuthorized(ctx.actor, "device:update", {
+          kind: "device",
+          organizationId: existing.organizationId,
+          siteId: existing.siteId,
+        })
         let current = existing
         if (parentAssetId && parentAssetId !== existing.parentAssetId) {
           const parent = await loadFolderOrThrow(ctx, parentAssetId)
@@ -681,6 +701,7 @@ export const assetsRouter = createTRPCRouter({
         }
         if (input.purchaseDate) patch.purchaseDate = input.purchaseDate
         if (input.purchaseCost) patch.purchaseCost = input.purchaseCost
+        if (input.annualCost) patch.annualCost = input.annualCost
         if (input.warrantyExpiresOn) {
           patch.warrantyExpiresOn = input.warrantyExpiresOn
         }
@@ -747,6 +768,7 @@ export const assetsRouter = createTRPCRouter({
             status: input.status ?? "stock",
             purchaseDate: input.purchaseDate ?? null,
             purchaseCost: input.purchaseCost ?? null,
+            annualCost: input.annualCost ?? null,
             warrantyExpiresOn: input.warrantyExpiresOn ?? null,
             retireAfterMonths: input.retireAfterMonths ?? null,
             retireOn: input.retireOn ?? null,
@@ -806,6 +828,7 @@ export const assetsRouter = createTRPCRouter({
             status: input.status ?? "stock",
             purchaseDate: input.purchaseDate ?? null,
             purchaseCost: input.purchaseCost ?? null,
+            annualCost: input.annualCost ?? null,
             warrantyExpiresOn: input.warrantyExpiresOn ?? null,
             retireAfterMonths: input.retireAfterMonths ?? null,
             retireOn: input.retireOn ?? null,
@@ -1130,6 +1153,7 @@ export const assetsRouter = createTRPCRouter({
       if (input.purchaseCost !== undefined) {
         patch.purchaseCost = input.purchaseCost
       }
+      if (input.annualCost !== undefined) patch.annualCost = input.annualCost
       if (input.warrantyExpiresOn !== undefined) {
         patch.warrantyExpiresOn = input.warrantyExpiresOn
       }
@@ -1174,6 +1198,79 @@ export const assetsRouter = createTRPCRouter({
         if (isUniqueViolation(error)) throw uniqueAssetMessage()
         throw error
       }
+    }),
+  bulkUpdate: permissionProcedure("device:update")
+    .input(assetBulkInput)
+    .mutation(async ({ ctx, input }) => {
+      const { ids, deviceModelId, ...fields } = input
+      const uniqueIds = [...new Set(ids)]
+      const rows = await ctx.db
+        .select({
+          id: assets.id,
+          organizationId: assets.organizationId,
+          siteId: assets.siteId,
+        })
+        .from(assets)
+        .where(inArray(assets.id, uniqueIds))
+      if (rows.length !== uniqueIds.length) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Some of those assets no longer exist. Refresh the list.",
+        })
+      }
+      for (const row of rows) {
+        assertAuthorized(ctx.actor, "device:update", {
+          kind: "device",
+          organizationId: row.organizationId,
+          siteId: row.siteId,
+        })
+      }
+      const organizationId = rows[0].organizationId
+      if (rows.some((row) => row.organizationId !== organizationId)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Choose assets from one organization at a time.",
+        })
+      }
+
+      const patch: Partial<typeof assets.$inferInsert> = Object.fromEntries(
+        Object.entries(fields).filter(([, value]) => value !== undefined)
+      )
+      if (deviceModelId !== undefined) {
+        const catalog = await resolveDeviceModel(
+          ctx,
+          organizationId,
+          deviceModelId
+        )
+        patch.deviceModelId = catalog?.id ?? null
+        if (catalog) {
+          patch.vendor = emptyToNull(catalog.manufacturer)
+          patch.model = catalog.model
+        }
+      }
+      const changed = Object.keys(patch)
+      if (changed.length === 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Choose at least one field to change.",
+        })
+      }
+
+      await ctx.db
+        .update(assets)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(inArray(assets.id, uniqueIds))
+      await writeAuditEvent(ctx, {
+        eventType: "asset_updated",
+        organizationId,
+        eventData: {
+          action: "bulk_update",
+          assetIds: uniqueIds,
+          count: uniqueIds.length,
+          fields: changed,
+        },
+      })
+      return { updated: uniqueIds.length }
     }),
   delete: permissionProcedure("device:update")
     .input(z.object({ id: z.string().uuid() }))
@@ -1291,11 +1388,28 @@ export const assetsRouter = createTRPCRouter({
       let created = 0
       let updated = 0
       const errors = [...parsed.errors]
+      const catalog = parsed.fields.has("deviceModel")
+        ? await ctx.db
+            .select()
+            .from(deviceModels)
+            .where(eq(deviceModels.organizationId, input.organizationId))
+        : []
 
       for (const row of parsed.rows) {
         const siteId = await resolveSiteRef(ctx, input.organizationId, row.site)
         if (row.site && !siteId) {
           errors.push({ row: row.row, message: "Site was not found." })
+          continue
+        }
+        const wanted = row.deviceModel?.toLowerCase()
+        const model = wanted
+          ? catalog.find((entry) => entry.name.toLowerCase() === wanted)
+          : undefined
+        if (wanted && !model) {
+          errors.push({
+            row: row.row,
+            message: "Device model is not in the catalog.",
+          })
           continue
         }
         const [existing] = await ctx.db
@@ -1309,39 +1423,47 @@ export const assetsRouter = createTRPCRouter({
           )
           .limit(1)
 
+        // Only touch fields the file has a column for.
+        const has = (field: AssetCsvField) => parsed.fields.has(field)
+        const values: Partial<typeof assets.$inferInsert> = {
+          ...(has("vendor") ? { vendor: row.vendor } : {}),
+          ...(has("model") ? { model: row.model } : {}),
+          ...(has("deviceModel") ? { deviceModelId: model?.id ?? null } : {}),
+          ...(model
+            ? {
+                vendor: emptyToNull(model.manufacturer),
+                model: model.model,
+              }
+            : {}),
+          ...(has("serial") ? { serial: row.serial } : {}),
+          ...(has("hostname") ? { hostname: row.hostname } : {}),
+          ...(row.status ? { status: row.status } : {}),
+          ...(has("site") ? { siteId } : {}),
+          ...(has("purchaseDate") ? { purchaseDate: row.purchaseDate } : {}),
+          ...(has("purchaseCost") ? { purchaseCost: row.purchaseCost } : {}),
+          ...(has("annualCost") ? { annualCost: row.annualCost } : {}),
+          ...(has("warrantyExpiresOn")
+            ? { warrantyExpiresOn: row.warrantyExpiresOn }
+            : {}),
+          ...(has("retireAfterMonths")
+            ? { retireAfterMonths: row.retireAfterMonths }
+            : {}),
+          ...(has("retireOn") ? { retireOn: row.retireOn } : {}),
+          ...(has("notes") ? { notes: row.notes } : {}),
+        }
+
         try {
           if (existing) {
             await ctx.db
               .update(assets)
-              .set({
-                vendor: row.vendor,
-                model: row.model,
-                serial: row.serial,
-                hostname: row.hostname,
-                status: row.status,
-                siteId,
-                purchaseDate: row.purchaseDate,
-                purchaseCost: row.purchaseCost,
-                warrantyExpiresOn: row.warrantyExpiresOn,
-                notes: row.notes,
-                updatedAt: new Date(),
-              })
+              .set({ ...values, updatedAt: new Date() })
               .where(eq(assets.id, existing.id))
             updated += 1
           } else {
             await ctx.db.insert(assets).values({
+              ...values,
               organizationId: input.organizationId,
-              siteId,
               tag: row.tag,
-              vendor: row.vendor,
-              model: row.model,
-              serial: row.serial,
-              hostname: row.hostname,
-              status: row.status,
-              purchaseDate: row.purchaseDate,
-              purchaseCost: row.purchaseCost,
-              warrantyExpiresOn: row.warrantyExpiresOn,
-              notes: row.notes,
             })
             created += 1
           }

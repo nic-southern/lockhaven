@@ -37,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { downloadTextFile } from "@/lib/devices"
+import { formatMoney } from "@/lib/money"
 import { trpc } from "@/lib/trpc"
 import type { RouterOutputs } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
@@ -56,6 +57,7 @@ type AssetForm = {
   status: AssetStatus
   purchaseDate: string
   purchaseCost: string
+  annualCost: string
   warrantyExpiresOn: string
   retireAfterYears: string
   retireOn: string
@@ -76,6 +78,7 @@ function formFromAsset(asset: AssetDetail): AssetForm {
     status: asset.status,
     purchaseDate: asset.purchaseDate ?? "",
     purchaseCost: asset.purchaseCost ?? "",
+    annualCost: asset.annualCost ?? "",
     warrantyExpiresOn: asset.warrantyExpiresOn ?? "",
     retireAfterYears: years == null ? "" : String(years),
     retireOn: asset.retireOn ?? "",
@@ -336,6 +339,7 @@ function AssetEditor({
       status: form.status,
       purchaseDate: form.purchaseDate || null,
       purchaseCost: form.purchaseCost || null,
+      annualCost: form.annualCost.trim() || null,
       warrantyExpiresOn: form.warrantyExpiresOn || null,
       retireAfterMonths: yearsToRetireMonths(
         yearsParsed != null && Number.isFinite(yearsParsed) ? yearsParsed : null
@@ -938,7 +942,7 @@ function AssetEditor({
               </p>
             ) : null}
           </FormField>
-          <FormField label="Cost" htmlFor="asset-cost">
+          <FormField label="Purchase cost" htmlFor="asset-cost">
             <Input
               id="asset-cost"
               inputMode="decimal"
@@ -951,6 +955,26 @@ function AssetEditor({
                 }))
               }
             />
+          </FormField>
+          <FormField label="Yearly cost" htmlFor="asset-annual-cost">
+            <Input
+              id="asset-annual-cost"
+              inputMode="decimal"
+              value={form.annualCost}
+              disabled={!canUpdate}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  annualCost: event.target.value,
+                }))
+              }
+              placeholder={selectedModel?.annualCost ?? ""}
+            />
+            {!form.annualCost && selectedModel?.annualCost ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                From model: {formatMoney(selectedModel.annualCost)}
+              </p>
+            ) : null}
           </FormField>
           <FormField label="Retire after (years)" htmlFor="asset-retire-years">
             <Input

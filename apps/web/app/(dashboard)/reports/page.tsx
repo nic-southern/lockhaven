@@ -2,15 +2,14 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import * as React from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 import { DownloadIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
 import {
   alertKindLabels,
-  DEFAULT_ARO_PER_YEAR,
   formatDurationMs,
   formatUptimeRatio,
-  likelihoodClasses,
   reportCadenceLabels,
   reportTypeLabels,
   utcDayEnd,
@@ -49,13 +48,14 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { downloadTextFile } from "@/lib/devices"
+import { downloadTextFile, toCsv } from "@/lib/devices"
 import { formatDate } from "@/lib/dashboard"
+import { formatMoney } from "@/lib/money"
 import { trpc } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
-type ReportTab = ReportType | "risk" | "value"
+type ReportTab = ReportType | "plan" | "value"
 
 const reportTabs = [
   "uptime",
@@ -63,7 +63,7 @@ const reportTabs = [
   "alerts",
   "access",
   "value",
-  "risk",
+  "plan",
 ] as const satisfies readonly ReportTab[]
 
 function parseReportTab(value: string | null): ReportTab {
@@ -71,16 +71,6 @@ function parseReportTab(value: string | null): ReportTab {
     return value as ReportTab
   }
   return "uptime"
-}
-
-function formatMoney(value: string | null | undefined) {
-  if (!value) return "—"
-  const amount = Number(value)
-  if (!Number.isFinite(amount)) return value
-  return new Intl.NumberFormat(undefined, {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
 }
 
 function dateInputValue(date: Date) {
@@ -171,6 +161,9 @@ function ReportsContent() {
   const { can, isLoading } = usePermissions()
   const allowed = can("audit:view")
   const canManage = can("organization:admin")
+  // The server renders before permissions load, so add this link afterwards.
+  const [showRiskLink, setShowRiskLink] = React.useState(false)
+  React.useEffect(() => setShowRiskLink(canManage), [canManage])
   const utils = trpc.useUtils()
 
   const initial = React.useMemo(() => defaultRange(), [])
@@ -185,11 +178,6 @@ function ReportsContent() {
   const tab = parseReportTab(searchParams.get("tab"))
   const [exporting, setExporting] = React.useState(false)
   const [scheduleOpen, setScheduleOpen] = React.useState(false)
-  const [aroPerYear, setAroPerYear] = React.useState(
-    String(DEFAULT_ARO_PER_YEAR)
-  )
-  const [likelihoodClassId, setLikelihoodClassId] =
-    React.useState<(typeof likelihoodClasses)[number]["id"]>("org_default")
 
   const setTab = (next: string) => {
     if (!(reportTabs as readonly string[]).includes(next)) return
@@ -201,11 +189,6 @@ function ReportsContent() {
       scroll: false,
     })
   }
-
-  const parsedAro = (() => {
-    const value = Number(aroPerYear)
-    return Number.isFinite(value) && value >= 0 ? value : DEFAULT_ARO_PER_YEAR
-  })()
 
   const rangeInput = {
     from,
@@ -237,13 +220,12 @@ function ReportsContent() {
     },
     { enabled: allowed && tab === "value" }
   )
-  const assetRiskQuery = trpc.reports.assetRisk.useQuery(
+  const planQuery = trpc.reports.replacementPlan.useQuery(
     {
       organizationId: organizationId || undefined,
       siteId: siteId || undefined,
-      aroPerYear: parsedAro,
     },
-    { enabled: allowed && tab === "risk" }
+    { enabled: allowed && tab === "plan" }
   )
   const schedulesQuery = trpc.reports.schedules.useQuery(
     { organizationId },
@@ -272,8 +254,32 @@ function ReportsContent() {
   }
 
   async function downloadCsv() {
-    if (tab === "risk" || tab === "value") {
-      toast.error("Download is not available for this report yet.")
+    if (tab === "value") {
+      downloadTextFile(
+        "installed-value.csv",
+        toCsv(installedValueQuery.data?.lines ?? [], [
+          { header: "tag", value: (row) => row.tag },
+          { header: "site", value: (row) => row.siteName },
+          { header: "model", value: (row) => row.deviceModelName },
+          { header: "replacement_value", value: (row) => row.installedValue },
+          { header: "purchase_value", value: (row) => row.purchaseValue },
+        ])
+      )
+      return
+    }
+    if (tab === "plan") {
+      downloadTextFile(
+        "replacement-plan.csv",
+        toCsv(planQuery.data?.lines ?? [], [
+          { header: "tag", value: (row) => row.tag },
+          { header: "site", value: (row) => row.siteName },
+          { header: "model", value: (row) => row.deviceModelName },
+          { header: "replace_by", value: (row) => row.replaceBy },
+          { header: "reason", value: (row) => row.reason },
+          { header: "replacement_cost", value: (row) => row.cost },
+          { header: "yearly_cost", value: (row) => row.annualCost },
+        ])
+      )
       return
     }
     setExporting(true)
@@ -302,26 +308,31 @@ function ReportsContent() {
     (tab === "alerts" && alertsQuery.isLoading) ||
     (tab === "access" && accessQuery.isLoading) ||
     (tab === "value" && installedValueQuery.isLoading) ||
-    (tab === "risk" && assetRiskQuery.isLoading)
+    (tab === "plan" && planQuery.isLoading)
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         badge="Reports"
         title="Operations reports"
-        description="Uptime, sessions, alerts, access, installed value, and expected loss for linked assets. Download a spreadsheet or email one on a schedule."
+        description="Uptime, sessions, alerts, access, installed value, and when assets need replacing. Download a spreadsheet or email one on a schedule."
         actions={
-          <Button
-            variant="outline"
-            className="w-full sm:w-auto"
-            onClick={() => void downloadCsv()}
-            disabled={
-              !allowed || exporting || tab === "risk" || tab === "value"
-            }
-          >
-            <DownloadIcon />
-            Download CSV
-          </Button>
+          <>
+            {showRiskLink ? (
+              <Button variant="outline" asChild>
+                <Link href="/risks">Risk register</Link>
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => void downloadCsv()}
+              disabled={!allowed || exporting || loading}
+            >
+              <DownloadIcon />
+              Download CSV
+            </Button>
+          </>
         }
       />
 
@@ -355,37 +366,7 @@ function ReportsContent() {
             placeholder="All sites"
           />
         </FormField>
-        {tab === "risk" ? (
-          <>
-            <FormField label="Likelihood preset" htmlFor="report-likelihood">
-              <SelectField
-                id="report-likelihood"
-                value={likelihoodClassId}
-                onValueChange={(value) => {
-                  const next = likelihoodClasses.find(
-                    (entry) => entry.id === value
-                  )
-                  if (!next) return
-                  setLikelihoodClassId(next.id)
-                  setAroPerYear(String(next.aroPerYear))
-                }}
-                options={likelihoodClasses.map((entry) => ({
-                  value: entry.id,
-                  label: entry.label,
-                }))}
-                placeholder="Choose a preset"
-              />
-            </FormField>
-            <FormField label="Likelihood per year" htmlFor="report-aro">
-              <Input
-                id="report-aro"
-                inputMode="decimal"
-                value={aroPerYear}
-                onChange={(event) => setAroPerYear(event.target.value)}
-              />
-            </FormField>
-          </>
-        ) : tab === "value" ? null : (
+        {tab === "plan" || tab === "value" ? null : (
           <>
             <FormField label="From" htmlFor="report-from">
               <Input
@@ -408,7 +389,7 @@ function ReportsContent() {
           </>
         )}
       </div>
-      {tab !== "risk" && tab !== "value" ? (
+      {tab !== "plan" && tab !== "value" ? (
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => applyPreset(7)}>
             Last 7 days
@@ -433,7 +414,7 @@ function ReportsContent() {
           <TabsTrigger value="alerts">Alerts</TabsTrigger>
           <TabsTrigger value="access">Access log</TabsTrigger>
           <TabsTrigger value="value">Installed value</TabsTrigger>
-          <TabsTrigger value="risk">Expected loss</TabsTrigger>
+          <TabsTrigger value="plan">Replacement plan</TabsTrigger>
         </TabsList>
 
         <TabsContent value="uptime" className="flex flex-col gap-4 pt-4">
@@ -870,7 +851,7 @@ function ReportsContent() {
           )}
         </TabsContent>
 
-        <TabsContent value="risk" className="flex flex-col gap-4 pt-4">
+        <TabsContent value="plan" className="flex flex-col gap-4 pt-4">
           {loading ? (
             <Skeleton className="h-48 w-full" />
           ) : (
@@ -878,83 +859,112 @@ function ReportsContent() {
               <StatStrip
                 items={[
                   {
-                    label: "In service (linked)",
-                    value: assetRiskQuery.data?.inServiceLinkedCount ?? 0,
+                    label: "Assets",
+                    value: planQuery.data?.assetCount ?? 0,
+                    hint: "In service or in maintenance",
                   },
                   {
-                    label: "Replacement value",
-                    value: formatMoney(
-                      assetRiskQuery.data?.totalReplacementValue
-                    ),
+                    label: "Running cost per year",
+                    value: formatMoney(planQuery.data?.annualCost),
+                    hint: planQuery.data?.noAnnualCostCount
+                      ? `${planQuery.data.noAnnualCostCount} assets have no yearly cost set`
+                      : undefined,
                   },
                   {
-                    label: "Expected loss",
-                    value: formatMoney(assetRiskQuery.data?.totalExpectedLoss),
-                    hint: "Per event at current asset value",
+                    label: "No replacement date",
+                    value: planQuery.data?.noDateCount ?? 0,
                   },
                   {
-                    label: "Annual expected loss",
-                    value: formatMoney(
-                      assetRiskQuery.data?.totalAnnualExpectedLoss
-                    ),
-                    hint: `Likelihood ${parsedAro} per year`,
+                    label: "No cost set",
+                    value: planQuery.data?.noCostCount ?? 0,
+                    hint: planQuery.data?.noCostCount
+                      ? "Left out of the totals"
+                      : undefined,
                   },
                 ]}
               />
-              {(assetRiskQuery.data?.noCostCount ?? 0) > 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {assetRiskQuery.data?.noCostCount} linked in-service asset
-                  {assetRiskQuery.data?.noCostCount === 1 ? "" : "s"} excluded —
-                  no cost set on the device model (or asset purchase cost).
-                </p>
-              ) : null}
               <SectionCard
-                title="Linked in-service assets"
-                description="Expected loss uses replacement cost when set, then purchase cost. Set costs under Settings → Device models."
+                title="Budget by year"
+                description="Cost to replace the assets that reach their retirement date, or the end of the maker's support, in each year."
               >
                 <ReportTable
-                  rows={assetRiskQuery.data?.lines ?? []}
-                  emptyTitle="No valued assets yet"
-                  emptyDescription="Link in-service assets to devices and set replacement or purchase cost on their device model."
+                  rows={planQuery.data?.periods ?? []}
+                  emptyTitle="Nothing to plan yet"
+                  emptyDescription="Assets in service appear here. Set costs and dates under Settings → Device models."
+                  columns={[
+                    {
+                      header: "Year",
+                      cell: (index) => {
+                        const period = planQuery.data?.periods[index]?.period
+                        if (period === "overdue") return "Overdue"
+                        if (period === "none") return "No date set"
+                        return period
+                      },
+                    },
+                    {
+                      header: "Assets",
+                      className: "text-right",
+                      cell: (index) =>
+                        planQuery.data?.periods[index]?.assetCount,
+                    },
+                    {
+                      header: "No cost set",
+                      className: "text-right",
+                      cell: (index) =>
+                        planQuery.data?.periods[index]?.noCostCount,
+                    },
+                    {
+                      header: "Replacement cost",
+                      className: "text-right",
+                      cell: (index) =>
+                        formatMoney(planQuery.data?.periods[index]?.cost),
+                    },
+                  ]}
+                />
+              </SectionCard>
+              <SectionCard title="Assets" description="Soonest first.">
+                <ReportTable
+                  rows={planQuery.data?.lines ?? []}
+                  emptyTitle="No assets in service"
+                  emptyDescription="Set an asset's status to In service to plan for it."
                   columns={[
                     {
                       header: "Tracking tag",
-                      cell: (index) =>
-                        assetRiskQuery.data?.lines[index]?.tag ?? "—",
+                      cell: (index) => planQuery.data?.lines[index]?.tag,
                     },
                     {
                       header: "Site",
                       cell: (index) =>
-                        assetRiskQuery.data?.lines[index]?.siteName ??
-                        "Unassigned",
+                        planQuery.data?.lines[index]?.siteName ?? "—",
                     },
                     {
                       header: "Model",
                       cell: (index) =>
-                        assetRiskQuery.data?.lines[index]?.deviceModelName ??
-                        "—",
+                        planQuery.data?.lines[index]?.deviceModelName ?? "—",
                     },
                     {
-                      header: "Asset value",
-                      className: "text-right",
-                      cell: (index) =>
-                        formatMoney(assetRiskQuery.data?.lines[index]?.value),
+                      header: "Replace by",
+                      cell: (index) => {
+                        const line = planQuery.data?.lines[index]
+                        if (!line?.replaceBy) return "—"
+                        return `${line.replaceBy}${line.overdue ? " (overdue)" : ""}`
+                      },
                     },
                     {
-                      header: "Expected loss",
-                      className: "text-right",
-                      cell: (index) =>
-                        formatMoney(
-                          assetRiskQuery.data?.lines[index]?.expectedLoss
-                        ),
+                      header: "Why",
+                      cell: (index) => {
+                        const reason = planQuery.data?.lines[index]?.reason
+                        if (!reason) return "—"
+                        return reason === "end_of_support"
+                          ? "Maker support ends"
+                          : "Retirement date"
+                      },
                     },
                     {
-                      header: "Annual expected loss",
+                      header: "Replacement cost",
                       className: "text-right",
                       cell: (index) =>
-                        formatMoney(
-                          assetRiskQuery.data?.lines[index]?.annualExpectedLoss
-                        ),
+                        formatMoney(planQuery.data?.lines[index]?.cost),
                     },
                   ]}
                 />

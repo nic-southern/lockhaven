@@ -309,11 +309,37 @@ export type ParsedAssetCsvRow = {
   serial: string | null
   hostname: string | null
   site: string | null
-  status: AssetStatus
+  /** Null when the cell is blank: new assets are stock, others keep theirs. */
+  status: AssetStatus | null
+  /** Catalog name or model code. */
+  deviceModel: string | null
   purchaseDate: string | null
   purchaseCost: string | null
+  annualCost: string | null
   warrantyExpiresOn: string | null
+  retireAfterMonths: number | null
+  retireOn: string | null
   notes: string | null
+}
+
+/** Fields the file has a column for. An import leaves the others alone. */
+export type AssetCsvField = Exclude<keyof ParsedAssetCsvRow, "row" | "tag">
+
+const assetCsvColumns: Record<AssetCsvField, string[]> = {
+  vendor: ["vendor", "manufacturer"],
+  model: ["model"],
+  deviceModel: ["device_model"],
+  serial: ["serial", "serial_number"],
+  hostname: ["hostname", "host_name"],
+  site: ["site", "site_name", "site_id"],
+  status: ["status"],
+  purchaseDate: ["purchase_date", "purchased", "bought"],
+  purchaseCost: ["purchase_cost", "cost", "price", "purchase_price"],
+  annualCost: ["annual_cost", "yearly_cost"],
+  warrantyExpiresOn: ["warranty_expires_on", "warranty", "warranty_end"],
+  retireAfterMonths: ["retire_after_years"],
+  retireOn: ["retire_on"],
+  notes: ["notes"],
 }
 
 const DEVICE_CSV_ID_KEYS = ["id", "device_id"]
@@ -1116,6 +1142,13 @@ export const deviceModelInputSchema = z.object({
     .optional(),
   defaultPurchaseDate: isoDateSchema.nullable().optional(),
   retireAfterMonths: retireAfterMonthsSchema,
+  annualCost: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,2})?$/, "Cost must be a number.")
+    .nullable()
+    .optional(),
+  endOfSupportOn: isoDateSchema.nullable().optional(),
 })
 
 export function yearsToRetireMonths(
@@ -1515,84 +1548,84 @@ export function parseSiteBulkCsv(text: string): {
 export function parseAssetBulkCsv(text: string): {
   rows: ParsedAssetCsvRow[]
   errors: CsvImportError[]
+  fields: Set<AssetCsvField>
 } {
   const parsed = parseCsv(text)
   const rows: ParsedAssetCsvRow[] = []
   const errors: CsvImportError[] = []
+  const headers = new Set(parsed.headers.map(normalizeCsvHeader))
+  const fields = new Set(
+    (Object.keys(assetCsvColumns) as AssetCsvField[]).filter((field) =>
+      assetCsvColumns[field].some((column) => headers.has(column))
+    )
+  )
 
   parsed.rows.forEach((record, index) => {
     const row = index + 2
+    const fail = (message: string) => void errors.push({ row, message })
+    const read = (field: AssetCsvField) =>
+      firstValue(record, assetCsvColumns[field])
+
     const tag = firstValue(record, ["tag", "asset_tag", "asset"])
-    if (!tag) {
-      errors.push({ row, message: "Each row needs an asset tag." })
-      return
-    }
+    if (!tag) return fail("Each row needs an asset tag.")
 
-    const statusRaw = (firstValue(record, ["status"]) ?? "stock").toLowerCase()
-    const status = assetStatusSchema.safeParse(
-      statusRaw.replace(/[\s-]+/g, "_")
-    )
-    if (!status.success) {
-      errors.push({ row, message: "Status is not recognized." })
-      return
-    }
+    const statusRaw = read("status")
+    const status = statusRaw
+      ? assetStatusSchema.safeParse(
+          statusRaw.toLowerCase().replace(/[\s-]+/g, "_")
+        )
+      : null
+    if (status && !status.success) return fail("Status is not recognized.")
 
-    const purchaseDate = firstValue(record, [
-      "purchase_date",
-      "purchased",
-      "bought",
-    ])
+    const purchaseDate = read("purchaseDate")
     if (purchaseDate && !parseIsoDate(purchaseDate)) {
-      errors.push({ row, message: "Purchase date must be YYYY-MM-DD." })
-      return
+      return fail("Purchase date must be YYYY-MM-DD.")
+    }
+    const warrantyExpiresOn = read("warrantyExpiresOn")
+    if (warrantyExpiresOn && !parseIsoDate(warrantyExpiresOn)) {
+      return fail("Warranty date must be YYYY-MM-DD.")
+    }
+    const retireOn = read("retireOn")
+    if (retireOn && !parseIsoDate(retireOn)) {
+      return fail("Retire date must be YYYY-MM-DD.")
     }
 
-    const warranty = firstValue(record, [
-      "warranty_expires_on",
-      "warranty",
-      "warranty_end",
-    ])
-    if (warranty && !parseIsoDate(warranty)) {
-      errors.push({ row, message: "Warranty date must be YYYY-MM-DD." })
-      return
+    const costRaw = read("purchaseCost")
+    const purchaseCost = parseMoney(costRaw)
+    if (costRaw && !purchaseCost) return fail("Cost is not a number.")
+    const annualRaw = read("annualCost")
+    const annualCost = parseMoney(annualRaw)
+    if (annualRaw && (!annualCost || Number(annualCost) < 0)) {
+      return fail("Yearly cost is not a number.")
     }
 
-    const costRaw = firstValue(record, [
-      "purchase_cost",
-      "cost",
-      "price",
-      "purchase_price",
-    ])
-    const purchaseCost = costRaw ? parseMoney(costRaw) : null
-    if (costRaw && !purchaseCost) {
-      errors.push({ row, message: "Cost is not a number." })
-      return
+    const yearsRaw = read("retireAfterMonths")
+    const retireAfterMonths = yearsRaw
+      ? yearsToRetireMonths(Number(yearsRaw))
+      : null
+    if (yearsRaw && (!retireAfterMonths || retireAfterMonths > 1200)) {
+      return fail("Retire after must be a number of years.")
     }
 
     rows.push({
       row,
       tag: tag.slice(0, 80),
-      vendor: optionalText(firstValue(record, ["vendor", "manufacturer"]), 120),
-      model: optionalText(firstValue(record, ["model"]), 120),
-      serial: optionalText(
-        firstValue(record, ["serial", "serial_number"]),
-        120
-      ),
-      hostname: optionalText(
-        firstValue(record, ["hostname", "host_name"]),
-        253
-      ),
-      site: optionalText(
-        firstValue(record, ["site", "site_name", "site_id"]),
-        120
-      ),
-      status: status.data,
+      vendor: optionalText(read("vendor"), 120),
+      model: optionalText(read("model"), 120),
+      deviceModel: optionalText(read("deviceModel"), 120),
+      serial: optionalText(read("serial"), 120),
+      hostname: optionalText(read("hostname"), 253),
+      site: optionalText(read("site"), 120),
+      status: status?.data ?? null,
       purchaseDate,
       purchaseCost,
-      warrantyExpiresOn: warranty,
-      notes: optionalText(firstValue(record, ["notes"]), 4000),
+      annualCost,
+      warrantyExpiresOn,
+      retireAfterMonths,
+      retireOn,
+      notes: optionalText(read("notes"), 4000),
     })
   })
 
-  return { rows, errors }
+  return { rows, errors, fields }
 }

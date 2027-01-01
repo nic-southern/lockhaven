@@ -4,7 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { keepPreviousData } from "@tanstack/react-query"
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table"
 import { toast } from "sonner"
 import { PlusIcon } from "lucide-react"
 
@@ -13,10 +13,12 @@ import {
   assetStatusLabels,
   assetStatuses,
   definitionAppliesTo,
+  retireMonthsToYears,
   yearsToRetireMonths,
   type AssetStatus,
 } from "@nms/shared"
 
+import { BulkEditDialog } from "@/components/assets/bulk-edit-dialog"
 import { AccessDenied } from "@/components/dashboard/access-denied"
 import { ConfirmDialog } from "@/components/dashboard/confirm-dialog"
 import { CsvImportDialog } from "@/components/dashboard/csv-import-dialog"
@@ -38,6 +40,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { formatDate } from "@/lib/dashboard"
+import { downloadTextFile, toCsv } from "@/lib/devices"
+import { formatMoney } from "@/lib/money"
 import { trpc } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
 import type { RouterOutputs } from "@/lib/trpc"
@@ -84,9 +88,31 @@ const emptyForm = (): AssetForm => ({
 })
 
 const assetTemplate = [
-  "tag,vendor,model,serial,hostname,site,status,purchase_date,purchase_cost,warranty_expires_on,notes",
-  "LH-7K2MPQ,Example,Laser,SN-100,,Main,stock,2026-01-15,240.00,2028-01-15,Spare printer",
+  "tag,device_model,serial,hostname,site,status,purchase_date,purchase_cost,annual_cost,warranty_expires_on,retire_after_years,retire_on,notes",
+  "LH-7K2MPQ,,SN-100,,Main,stock,2026-01-15,240.00,,2028-01-15,5,,Spare printer",
 ].join("\n")
+
+/** The columns the importer reads, so an export can be edited and imported. */
+const exportColumns: Parameters<typeof toCsv<AssetRow>>[1] = [
+  { header: "tag", value: (row) => row.tag },
+  { header: "device_model", value: (row) => row.deviceModelName },
+  { header: "vendor", value: (row) => row.vendor },
+  { header: "model", value: (row) => row.model },
+  { header: "serial", value: (row) => row.serial },
+  { header: "hostname", value: (row) => row.hostname },
+  { header: "site", value: (row) => row.siteName },
+  { header: "status", value: (row) => row.status },
+  { header: "purchase_date", value: (row) => row.purchaseDate },
+  { header: "purchase_cost", value: (row) => row.purchaseCost },
+  { header: "annual_cost", value: (row) => row.annualCost },
+  { header: "warranty_expires_on", value: (row) => row.warrantyExpiresOn },
+  {
+    header: "retire_after_years",
+    value: (row) => retireMonthsToYears(row.retireAfterMonths),
+  },
+  { header: "retire_on", value: (row) => row.retireOn },
+  { header: "notes", value: (row) => row.notes },
+]
 
 export default function AssetsPage() {
   return (
@@ -117,6 +143,9 @@ function AssetsContent() {
   const [ticketOpen, setTicketOpen] = React.useState(false)
   const [form, setForm] = React.useState<AssetForm>(emptyForm)
   const [importOrgId, setImportOrgId] = React.useState("")
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({})
+  const [bulkOpen, setBulkOpen] = React.useState(false)
+  const [bulkRows, setBulkRows] = React.useState<AssetRow[]>([])
 
   const organizationsQuery = trpc.organizations.list.useQuery(undefined, {
     enabled: canView,
@@ -189,6 +218,15 @@ function AssetsContent() {
     },
   })
   const importCsv = trpc.assets.importCsv.useMutation()
+
+  async function exportAssets() {
+    try {
+      const rows = await utils.assets.list.fetch()
+      downloadTextFile("assets.csv", toCsv<AssetRow>(rows, exportColumns))
+    } catch {
+      toast.error("We couldn't download the assets.")
+    }
+  }
 
   const unmanaged = items.filter((item) => !item.managed).length
   const expiring = items.filter(
@@ -373,6 +411,15 @@ function AssetsContent() {
         },
       },
       {
+        id: "cost",
+        accessorFn: (row) => Number(row.purchaseCost ?? -1),
+        meta: { label: "Purchase cost", align: "right" },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Purchase cost" />
+        ),
+        cell: ({ row }) => formatMoney(row.original.purchaseCost),
+      },
+      {
         accessorKey: "warrantyExpiresOn",
         meta: { label: "Warranty" },
         header: ({ column }) => (
@@ -492,6 +539,9 @@ function AssetsContent() {
               <Button variant="outline" onClick={() => setImportOpen(true)}>
                 Import
               </Button>
+              <Button variant="outline" onClick={() => void exportAssets()}>
+                Export
+              </Button>
               <Button
                 variant="outline"
                 onClick={() => {
@@ -588,6 +638,21 @@ function AssetsContent() {
         ]}
         initialSorting={[{ id: "tag", desc: false }]}
         onRowClick={(row) => router.push(`/assets/${row.id}`)}
+        enableRowSelection={canUpdate}
+        rowSelection={rowSelection}
+        onRowSelectionChange={setRowSelection}
+        bulkActions={(rows) => (
+          <Button
+            size="sm"
+            onClick={() => {
+              // Only the rows shown as selected; a filter can hide others.
+              setBulkRows(rows.map((row) => row.original))
+              setBulkOpen(true)
+            }}
+          >
+            Edit selected
+          </Button>
+        )}
         emptyTitle="No assets yet"
         emptyDescription="Add printers, switches, spares, and other hardware even if they never enroll."
       />
@@ -599,11 +664,19 @@ function AssetsContent() {
         />
       ) : null}
 
+      <BulkEditDialog
+        organizationId={bulkRows[0]?.organizationId ?? ""}
+        assetIds={bulkRows.map((row) => row.id)}
+        open={bulkOpen}
+        onOpenChange={setBulkOpen}
+        onSaved={() => setRowSelection({})}
+      />
+
       <CsvImportDialog
         open={importOpen}
         onOpenChange={setImportOpen}
         title="Import assets"
-        description="Add or update assets by tag. They stay unmanaged until a matching device appears."
+        description="Add or update assets by tag. Existing assets only change in the columns your file has, so you can import just tags and costs. An empty cell clears that field."
         templateName="assets-template.csv"
         templateCsv={assetTemplate}
         organizations={organizations}

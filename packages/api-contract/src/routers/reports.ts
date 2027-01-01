@@ -15,12 +15,10 @@ import {
 } from "@nms/db"
 import { emailChannelConfigSchema } from "@nms/notifications"
 import {
-  aroPerYearSchema,
-  DEFAULT_ARO_PER_YEAR,
   MS_PER_DAY,
+  planReplacements,
   reportCadenceSchema,
   reportTypeSchema,
-  summarizeAssetRisk,
   summarizeInstalledValue,
   utcDayEnd,
   utcDayStart,
@@ -256,21 +254,16 @@ async function assertSiteInOrganization(
   }
 }
 
-const assetRiskInput = z.object({
-  organizationId: z.string().uuid().optional(),
-  siteId: z.string().uuid().optional(),
-  aroPerYear: aroPerYearSchema.optional(),
-})
-
 const installedValueInput = z.object({
   organizationId: z.string().uuid().optional(),
   siteId: z.string().uuid().optional(),
 })
 
-async function loadAssetValueRows(
+/** Conditions for the assets this person may see, or null for none. */
+function assetWhere(
   ctx: ApiContext,
   input?: { organizationId?: string; siteId?: string }
-): Promise<AssetRiskRowInput[]> {
+) {
   const organizationId = input?.organizationId
   const siteId = input?.siteId
   if (organizationId) {
@@ -283,14 +276,20 @@ async function loadAssetValueRows(
     organizationId: assets.organizationId,
     siteId: assets.siteId,
   })
-  if (scope.kind === "none") {
-    return []
-  }
-  const conditions = combineConditions([
+  if (scope.kind === "none") return null
+  return combineConditions([
     scope.kind === "where" ? scope.condition : undefined,
     organizationId ? eq(assets.organizationId, organizationId) : undefined,
     siteId ? eq(assets.siteId, siteId) : undefined,
   ])
+}
+
+async function loadAssetValueRows(
+  ctx: ApiContext,
+  input?: { organizationId?: string; siteId?: string }
+): Promise<AssetRiskRowInput[]> {
+  const conditions = assetWhere(ctx, input)
+  if (!conditions) return []
   const rows = await ctx.db
     .select({
       id: assets.id,
@@ -330,15 +329,38 @@ async function loadAssetValueRows(
 
 export const reportsRouter = createTRPCRouter({
   /**
-   * Morning expected-loss slice for linked in-service assets.
-   * Dollar totals fail closed when no catalog/asset cost is set.
+   * Yearly replacement budget and running cost for assets in service or in
+   * maintenance, from retirement dates and end-of-support dates.
    */
-  assetRisk: permissionProcedure("audit:view")
-    .input(assetRiskInput.optional())
+  replacementPlan: permissionProcedure("audit:view")
+    .input(installedValueInput.optional())
     .query(async ({ ctx, input }) => {
-      const aroPerYear = input?.aroPerYear ?? DEFAULT_ARO_PER_YEAR
-      const rows = await loadAssetValueRows(ctx, input)
-      return summarizeAssetRisk(rows, aroPerYear)
+      const where = assetWhere(ctx, input)
+      if (!where) return planReplacements([], new Date())
+      const rows = await ctx.db
+        .select({
+          id: assets.id,
+          tag: assets.tag,
+          status: assets.status,
+          siteName: sites.name,
+          deviceModelName: deviceModels.name,
+          purchaseDate: assets.purchaseDate,
+          retireAfterMonths: assets.retireAfterMonths,
+          retireOn: assets.retireOn,
+          modelDefaultPurchaseDate: deviceModels.defaultPurchaseDate,
+          modelRetireAfterMonths: deviceModels.retireAfterMonths,
+          modelEndOfSupportOn: deviceModels.endOfSupportOn,
+          modelReplacementCost: deviceModels.replacementCost,
+          modelPurchaseCost: deviceModels.purchaseCost,
+          assetPurchaseCost: assets.purchaseCost,
+          modelAnnualCost: deviceModels.annualCost,
+          assetAnnualCost: assets.annualCost,
+        })
+        .from(assets)
+        .leftJoin(sites, eq(sites.id, assets.siteId))
+        .leftJoin(deviceModels, eq(deviceModels.id, assets.deviceModelId))
+        .where(and(...where))
+      return planReplacements(rows, new Date())
     }),
 
   /**

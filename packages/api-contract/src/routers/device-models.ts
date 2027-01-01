@@ -7,6 +7,7 @@ import { deviceModelInputSchema } from "@nms/shared"
 
 import { assertAuthorized } from "../access"
 import { writeAuditEvent } from "../audit"
+import { isUniqueViolation } from "../helpers"
 import { createTRPCRouter, permissionProcedure } from "../trpc"
 
 function emptyToNull(value: string | null | undefined) {
@@ -26,6 +27,8 @@ function publicModel(row: typeof deviceModels.$inferSelect) {
     replacementCost: row.replacementCost,
     defaultPurchaseDate: row.defaultPurchaseDate,
     retireAfterMonths: row.retireAfterMonths,
+    annualCost: row.annualCost,
+    endOfSupportOn: row.endOfSupportOn,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     label: row.manufacturer
@@ -69,6 +72,8 @@ export const deviceModelsRouter = createTRPCRouter({
             replacementCost: input.replacementCost ?? null,
             defaultPurchaseDate: input.defaultPurchaseDate ?? null,
             retireAfterMonths: input.retireAfterMonths ?? null,
+            annualCost: input.annualCost ?? null,
+            endOfSupportOn: input.endOfSupportOn ?? null,
           })
           .returning()
         await writeAuditEvent(ctx, {
@@ -78,12 +83,7 @@ export const deviceModelsRouter = createTRPCRouter({
         })
         return publicModel(record)
       } catch (error) {
-        if (
-          error &&
-          typeof error === "object" &&
-          "code" in error &&
-          error.code === "23505"
-        ) {
+        if (isUniqueViolation(error)) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "A device model with that name already exists.",
@@ -140,6 +140,14 @@ export const deviceModelsRouter = createTRPCRouter({
               input.retireAfterMonths !== undefined
                 ? (input.retireAfterMonths ?? null)
                 : existing.retireAfterMonths,
+            annualCost:
+              input.annualCost !== undefined
+                ? input.annualCost
+                : existing.annualCost,
+            endOfSupportOn:
+              input.endOfSupportOn !== undefined
+                ? input.endOfSupportOn
+                : existing.endOfSupportOn,
             updatedAt: new Date(),
           })
           .where(eq(deviceModels.id, existing.id))
@@ -151,12 +159,7 @@ export const deviceModelsRouter = createTRPCRouter({
         })
         return publicModel(record)
       } catch (error) {
-        if (
-          error &&
-          typeof error === "object" &&
-          "code" in error &&
-          error.code === "23505"
-        ) {
+        if (isUniqueViolation(error)) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "A device model with that name already exists.",
