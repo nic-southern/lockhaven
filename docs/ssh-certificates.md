@@ -125,16 +125,18 @@ On a device with agent 0.7.0 or newer and working certificate logins, open the
 - **Through SSH** uses SSH and leaves the VNC port open. Start here and open the
   screen once from the browser.
 - **Only through SSH** also takes VNC off the network. When the agent runs the
-  VNC server, the screen then has no password, and Hub deletes its saved copy.
-  A VNC server that something else installed is left alone. Set that one to
-  listen on `127.0.0.1` yourself.
+  VNC server, the screen then has no password. The agent leaves a VNC server
+  that something else installed alone, so set that one to listen on `127.0.0.1`
+  without a password yourself. Hub deletes its saved password once the device
+  reports that the screen needs none (agent 0.7.1 or newer for a server the
+  agent doesn't run).
 
 Without a password, every account on the device itself can open its screen.
 Keep that in mind for computers that several people log in to.
 
 To go back, choose **Direct**. The device starts asking for its old password
-again. Read it from `/var/lib/lockhaven/screen-password` over SSH and save
-it on the **Services** tab.
+again. Read it over SSH and save it on the **Services** tab. When the agent runs
+the VNC server, it is in `/var/lib/lockhaven/screen-password`.
 
 From your own computer, start a timed VNC session from Claude or the app. With
 another VNC viewer, use the certificate to forward a port:

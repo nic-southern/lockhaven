@@ -1,8 +1,14 @@
 package screen
 
 import (
+	"io"
+	"net"
+	"os/exec"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/nic-southern/lockhaven/apps/lockhaven-agent/internal/proc"
 )
 
 func TestServedByOthers(t *testing.T) {
@@ -44,12 +50,79 @@ func TestPickDisplay(t *testing.T) {
 
 func TestScreenStaysOnTheDeviceWithoutAPassword(t *testing.T) {
 	local := strings.Join(serverArgs(display{name: ":0"}, ""), " ")
-	if !strings.Contains(local, "-listen 127.0.0.1 -nopw") || strings.Contains(local, "-passwdfile") {
+	if !strings.Contains(local, "-listen 127.0.0.1 -allow 127.0.0.1 -nopw") || strings.Contains(local, "-passwdfile") {
 		t.Errorf("local: %s", local)
 	}
 	// Anything the network can reach keeps its password.
 	shared := strings.Join(serverArgs(display{name: ":0"}, "10.80.0.9"), " ")
 	if !strings.Contains(shared, "-listen 10.80.0.9 -passwdfile") || strings.Contains(shared, "-nopw") {
 		t.Errorf("shared: %s", shared)
+	}
+}
+
+// Runs the real server, because -listen alone doesn't cover IPv6.
+func TestScreenWithoutAPasswordIsClosedToTheNetwork(t *testing.T) {
+	for _, program := range []string{"Xvfb", "x11vnc", "ss"} {
+		if _, err := exec.LookPath(program); err != nil {
+			t.Skipf("needs %s", program)
+		}
+	}
+	if served(proc.RunDefault("ss", "-ltnH").Stdout, true) || servedByOthers(proc.RunDefault("ss", "-ltnH").Stdout) {
+		t.Skip("port 5900 is in use")
+	}
+	start := func(program string, args ...string) {
+		cmd := exec.Command(program, args...)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+	}
+	start("Xvfb", ":97", "-screen", "0", "640x480x24", "-nolisten", "tcp")
+	time.Sleep(time.Second)
+	start("x11vnc", serverArgs(display{name: ":97"}, "")...)
+
+	deadline := time.Now().Add(15 * time.Second)
+	for !NeedsNoPassword() {
+		if time.Now().After(deadline) {
+			t.Fatal("the screen never opened on the device itself")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if !LocalOnly() {
+		t.Errorf("other computers can reach the screen:\n%s", proc.RunDefault("ss", "-ltnH").Stdout)
+	}
+	if conn, err := net.DialTimeout("tcp", "[::1]:5900", time.Second); err == nil {
+		conn.Close()
+		t.Error("the screen answers over IPv6")
+	}
+}
+
+func TestOffersNoPassword(t *testing.T) {
+	cases := map[string]struct {
+		server string
+		want   bool
+	}{
+		"no password":             {"RFB 003.008\n\x01\x01", true},
+		"password":                {"RFB 003.008\n\x01\x02", false},
+		"either":                  {"RFB 003.008\n\x02\x02\x01", true},
+		"refused":                 {"RFB 003.008\n\x00", false},
+		"old, no password":        {"RFB 003.003\n\x00\x00\x00\x01", true},
+		"old, password":           {"RFB 003.003\n\x00\x00\x00\x02", false},
+		"stops halfway":           {"RFB 003.008\n\x02\x01", false},
+		"something else entirely": {"SSH-2.0-OpenSSH_10.0\r\n", false},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := struct {
+				io.Reader
+				io.Writer
+			}{strings.NewReader(c.server), io.Discard}
+			if got := offersNoPassword(server); got != c.want {
+				t.Fatalf("got %v", got)
+			}
+		})
 	}
 }

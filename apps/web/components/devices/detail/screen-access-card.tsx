@@ -45,7 +45,7 @@ const confirmations: Record<
   local: {
     title: "Open the screen only through SSH?",
     description:
-      "VNC leaves the network. If the agent runs it, the screen no longer needs a password and the saved one is deleted. Open the screen once with Through SSH before you choose this.",
+      "VNC leaves the network. Once it runs without a password, the saved one is deleted. Open the screen once with Through SSH before you choose this.",
   },
 }
 
