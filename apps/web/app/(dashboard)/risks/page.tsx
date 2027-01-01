@@ -232,9 +232,9 @@ export default function RisksPage() {
       {
         id: "ef",
         accessorFn: (row) => row.exposureFactorPercent ?? -1,
-        meta: { label: "Exposure factor", align: "right" },
+        meta: { label: "Share lost", align: "right" },
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="EF" />
+          <DataTableColumnHeader column={column} title="Share lost" />
         ),
         cell: ({ row }) => (
           <div>
@@ -254,7 +254,7 @@ export default function RisksPage() {
         accessorFn: (row) => Number(row.figures.singleLossExpectancy ?? -1),
         meta: { label: "Loss per event", align: "right" },
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="SLE" />
+          <DataTableColumnHeader column={column} title="Loss per event" />
         ),
         cell: ({ row }) =>
           formatMoney(row.original.figures.singleLossExpectancy),
@@ -264,7 +264,7 @@ export default function RisksPage() {
         accessorFn: (row) => row.figures.annualRateOfOccurrence ?? -1,
         meta: { label: "Events per year", align: "right" },
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="ARO" />
+          <DataTableColumnHeader column={column} title="Events per year" />
         ),
         cell: ({ row }) => (
           <div>
@@ -282,7 +282,7 @@ export default function RisksPage() {
         accessorFn: (row) => Number(row.figures.annualLossExpectancy ?? -1),
         meta: { label: "Expected loss per year", align: "right" },
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="ALE" />
+          <DataTableColumnHeader column={column} title="Loss per year" />
         ),
         cell: ({ row }) =>
           row.original.figures.annualLossExpectancy ? (
@@ -470,7 +470,7 @@ export default function RisksPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Risk register"
-        description="What each risk is expected to cost per year, worked out from your asset costs and your own estimates."
+        description="A list of what could go wrong and what each risk is likely to cost you in a year, worked out from your asset costs and your own estimates."
         actions={
           <>
             <Button
@@ -517,7 +517,7 @@ export default function RisksPage() {
           {
             label: "Incomplete",
             value: totals?.incompleteCount ?? 0,
-            hint: "Missing a value, exposure factor or rate",
+            hint: "Still missing a value, a share lost or a rate",
           },
         ]}
       />
@@ -541,7 +541,7 @@ export default function RisksPage() {
         initialSorting={[{ id: "ale", desc: true }]}
         onRowClick={open}
         emptyTitle="No risks yet"
-        emptyDescription="Add a risk, then fill in its estimates when you have them."
+        emptyDescription="A risk is something that could go wrong, such as a stolen terminal or a failed drive. Add one now and fill in the estimates when you have them."
       />
 
       <DetailSheet
@@ -640,7 +640,7 @@ export default function RisksPage() {
         <section className="flex flex-col gap-4">
           <h3 className="font-medium">How much is lost (EF)</h3>
           <div className={grid}>
-            {field("exposureFactorPercent", "Exposure factor (%)", {
+            {field("exposureFactorPercent", "Share of the value lost (%)", {
               type: "number",
               description:
                 "The share of the value one event destroys. 100 is a total loss.",
@@ -691,13 +691,9 @@ export default function RisksPage() {
               type: "number",
             })}
             {field("treatmentPlan", "Plan", { type: "area", wide: true })}
-            {field(
-              "treatedExposureFactorPercent",
-              "Exposure factor after (%)",
-              {
-                type: "number",
-              }
-            )}
+            {field("treatedExposureFactorPercent", "Share lost after (%)", {
+              type: "number",
+            })}
             <div className="hidden sm:block" />
             {field("treatedEventCount", "Events after", { type: "number" })}
             {field("treatedEventYears", "In how many years", {
