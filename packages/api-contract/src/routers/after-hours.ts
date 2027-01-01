@@ -240,8 +240,8 @@ export const afterHoursRouter = createTRPCRouter({
           code: "BAD_REQUEST",
           message:
             siteOpen === true
-              ? "This location has reopened, so this run was cancelled."
-              : "After-hours runs are turned off for this location.",
+              ? "This site has reopened, so this run was cancelled."
+              : "After-hours runs are turned off for this site.",
         })
       }
 

@@ -30,7 +30,7 @@ export function DefinitionList({
     >
       {items.map((item) => (
         <div key={item.label} className="flex min-w-0 flex-col gap-1">
-          <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <dt className="text-xs font-medium text-muted-foreground">
             {item.label}
           </dt>
           <dd

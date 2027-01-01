@@ -10,7 +10,13 @@ import type {
   RowSelectionState,
   SortingState,
 } from "@tanstack/react-table"
-import { CheckCheckIcon, CheckIcon, ClockIcon, TicketIcon } from "lucide-react"
+import {
+  CheckCheckIcon,
+  CheckIcon,
+  ClockIcon,
+  MoreHorizontalIcon,
+  TicketIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -34,6 +40,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -289,7 +297,7 @@ export function AlertsTable({
           <DataTableColumnHeader column={column} title="Alert" />
         ),
         cell: ({ row }) => (
-          <div className="flex min-w-0 flex-col">
+          <div className="flex max-w-[22rem] min-w-[12rem] flex-col whitespace-normal">
             <span className="font-medium">{row.original.title}</span>
             <span className="text-xs text-muted-foreground">
               {kindLabel(row.original.kind)}
@@ -348,18 +356,6 @@ export function AlertsTable({
 
     defs.push(
       {
-        accessorKey: "occurrences",
-        meta: { label: "Times", align: "right" },
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Times" />
-        ),
-        cell: ({ row }) => (
-          <span className="tabular-nums">
-            {row.original.occurrences.toLocaleString()}
-          </span>
-        ),
-      },
-      {
         accessorKey: "lastSeenAt",
         meta: { label: "Last seen" },
         header: ({ column }) => (
@@ -371,7 +367,9 @@ export function AlertsTable({
               {formatRelativeTime(row.original.lastSeenAt)}
             </span>
             <span className="text-xs whitespace-nowrap text-muted-foreground">
-              First {formatRelativeTime(row.original.firstSeenAt)}
+              {row.original.occurrences > 1
+                ? `${row.original.occurrences.toLocaleString()} times since ${formatRelativeTime(row.original.firstSeenAt)}`
+                : "Seen once"}
             </span>
           </div>
         ),
@@ -430,7 +428,7 @@ export function AlertsTable({
         id: "actions",
         enableSorting: false,
         enableHiding: false,
-        meta: { label: "Actions", align: "right", className: "w-[14rem]" },
+        meta: { label: "Actions", align: "right", className: "w-[11rem]" },
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) => {
           if (!canAct || row.original.status === "resolved") return null
@@ -440,15 +438,16 @@ export function AlertsTable({
               : null,
             new Date()
           )
+          const canAcknowledge = row.original.status === "open" && !snoozed
           return (
             <div
-              className="flex justify-end gap-1.5"
+              className="flex justify-end gap-1"
               onClick={(event) => event.stopPropagation()}
             >
-              {row.original.status === "open" && !snoozed ? (
+              {canAcknowledge ? (
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   className="h-8"
                   disabled={busy}
                   onClick={() => void acknowledge([row.original.id])}
@@ -456,20 +455,42 @@ export function AlertsTable({
                   <CheckIcon />
                   Acknowledge
                 </Button>
-              ) : null}
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8"
+                  disabled={busy}
+                  onClick={() => setPendingResolve([row.original.id])}
+                >
+                  <CheckCheckIcon />
+                  Resolve
+                </Button>
+              )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
-                    className="h-8"
                     disabled={busy}
+                    aria-label={`More actions for ${row.original.title}`}
                   >
-                    <ClockIcon />
-                    Snooze
+                    <MoreHorizontalIcon />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  {canAcknowledge ? (
+                    <>
+                      <DropdownMenuItem
+                        onClick={() => setPendingResolve([row.original.id])}
+                      >
+                        <CheckCheckIcon />
+                        Resolve
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  ) : null}
+                  <DropdownMenuLabel>Snooze for</DropdownMenuLabel>
                   <DropdownMenuItem
                     onClick={() => void snooze([row.original.id], { hours: 1 })}
                   >
@@ -503,16 +524,6 @@ export function AlertsTable({
                   ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-8"
-                disabled={busy}
-                onClick={() => setPendingResolve([row.original.id])}
-              >
-                <CheckCheckIcon />
-                Resolve
-              </Button>
             </div>
           )
         },

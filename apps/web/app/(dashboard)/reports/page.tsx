@@ -320,7 +320,7 @@ function ReportsContent() {
     <div className="flex flex-col gap-6">
       <PageHeader
         badge="Reports"
-        title="Operations reports"
+        title="Reports"
         description="Uptime, sessions, alerts, access, installed value, and when assets need replacing. Download a spreadsheet or email one on a schedule."
         actions={
           <>
@@ -419,6 +419,7 @@ function ReportsContent() {
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
           <TabsTrigger value="alerts">Alerts</TabsTrigger>
           <TabsTrigger value="access">Access log</TabsTrigger>
+          <span aria-hidden className="mx-1 h-4 w-px self-center bg-border" />
           <TabsTrigger value="value">Installed value</TabsTrigger>
           <TabsTrigger value="plan">Replacement plan</TabsTrigger>
         </TabsList>
@@ -437,10 +438,6 @@ function ReportsContent() {
                   {
                     label: "Sites",
                     value: uptimeQuery.data?.sites.length ?? 0,
-                  },
-                  {
-                    label: "Period",
-                    value: uptimeQuery.data?.rangeLabel ?? "—",
                   },
                 ]}
               />
@@ -544,10 +541,6 @@ function ReportsContent() {
                   {
                     label: "Technicians",
                     value: sessionsQuery.data?.technicians.length ?? 0,
-                  },
-                  {
-                    label: "Period",
-                    value: sessionsQuery.data?.rangeLabel ?? "—",
                   },
                 ]}
               />
@@ -766,7 +759,7 @@ function ReportsContent() {
                   <ReportTable
                     rows={installedValueQuery.data?.sites ?? []}
                     emptyTitle="No sites yet"
-                    emptyDescription="Site totals appear when in-service assets have a location."
+                    emptyDescription="Site totals appear when in-service assets have a site."
                     columns={[
                       {
                         header: "Site",

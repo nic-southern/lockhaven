@@ -70,7 +70,7 @@ Console; USB printing stays on the operator laptop.
 
 ### Fleet and software
 
-Fleet shows agent version distribution and allowed actions (`restart` device,
+Agent updates shows agent version distribution and allowed actions (`restart` device,
 `restart` agent, `update` agent). Software surfaces install-now updates from
 agent check-ins.
 

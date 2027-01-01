@@ -94,7 +94,7 @@ export function EnrollDeviceCard({ onClose }: { onClose?: () => void }) {
         <div className="flex flex-col gap-1.5">
           <CardTitle>Enroll a device</CardTitle>
           <CardDescription>
-            Leave site empty for imaging tokens, then assign the location after
+            Leave site empty for imaging tokens, then assign the site after
             install. Imaging tokens last 7 days, or 90 if reusable.
           </CardDescription>
         </div>

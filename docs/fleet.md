@@ -1,6 +1,6 @@
 # Agent fleet
 
-The Console **Fleet** page shows agent versions across devices, publishes
+The Console **Agent updates** page (under Devices) shows agent versions across devices, publishes
 releases, and queues allowed actions. Hub never sends a free-form script;
 actions are only restart device, restart agent, or update agent.
 
@@ -43,12 +43,12 @@ only. A device moves to signed builds with its first update to one.
 Hub does **not** auto-enqueue `update` when a device is behind. Something else
 must create the command:
 
-- An operator clicks **Update agent** on **Fleet** or the device **Agent** tab.
+- An operator clicks **Update agent** on **Agent updates** or the device **Agent** tab.
 - A playbook maps **Agent outdated** (or another kind) to the `update` action.
 - A site with **Run after close** enabled queues its after-hours steps (default
   includes `update`) when the floor closes.
 
-Until one of those runs, Fleet shows **Behind**, the worker may keep an
+Until one of those runs, Agent updates shows **Behind**, the worker may keep an
 **Agent outdated** alert open, and check-ins still return the download offer —
 but the agent stays on its current version.
 
@@ -82,6 +82,6 @@ cabinet.
 
 ## Commands
 
-Operators with device update access can queue an action from Fleet or from a
+Operators with device update access can queue an action from Agent updates or from a
 device's Agent tab. Hub stores it in `device_commands` and includes
 `{ id, kind }` only. Unknown kinds are refused.

@@ -139,7 +139,7 @@ export default function DeviceModelsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Device models"
-        description="Organization catalog used when creating or linking assets. Costs feed the risk register and replacement plan. Dates set when assigned assets are due to retire."
+        description="The hardware models your organization uses. A model's costs feed the risk register and the replacement plan, and its dates set when its assets are due to retire."
       />
 
       <FormField label="Organization" htmlFor="device-model-org">

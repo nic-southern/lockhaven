@@ -30,6 +30,7 @@ import { trpc } from "@/lib/trpc"
 import { usePermissions } from "@/lib/use-permissions"
 
 import { DefinitionList } from "./definition-list"
+import { ModulesCard } from "./modules-card"
 import { SshCertificatesCard } from "./ssh-certificates-card"
 import { type DeviceDetail, useInvalidateDevice } from "./shared"
 
@@ -298,10 +299,12 @@ export function AgentTab({ device }: { device: DeviceDetail }) {
         <SshCertificatesCard device={device} canUpdate={canUpdate} />
       )}
 
+      {tunnelOnly ? null : <ModulesCard device={device} />}
+
       {(observationsQuery.data?.length ?? 0) > 0 ? (
         <SectionCard
-          title="Observations"
-          description="Facts this device reported from assigned modules."
+          title="Reported facts"
+          description="The latest answers from this device's modules."
         >
           <DefinitionList
             columns={2}

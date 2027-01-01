@@ -19,7 +19,7 @@ export function StatStrip({
           className="min-w-0 animate-fade-up rounded-xl border border-border/80 bg-card/80 px-3.5 py-3.5 sm:px-4 sm:py-4"
           style={{ animationDelay: `${index * 40}ms` }}
         >
-          <p className="truncate text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase sm:text-xs">
+          <p className="truncate text-xs font-medium text-muted-foreground sm:text-sm">
             {item.label}
           </p>
           <div className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">

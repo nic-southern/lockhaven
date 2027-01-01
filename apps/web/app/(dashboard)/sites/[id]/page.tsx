@@ -630,7 +630,7 @@ function SiteDetail() {
       {canViewDevices ? (
         <SectionCard
           title="Devices"
-          description="Devices assigned to this location."
+          description="Devices assigned to this site."
           contentClassName="gap-4"
         >
           <DataTable
@@ -642,7 +642,7 @@ function SiteDetail() {
             initialSorting={[{ id: "displayName", desc: false }]}
             onRowClick={(row) => router.push(`/devices/${row.id}`)}
             emptyTitle="No devices at this site"
-            emptyDescription="Assign a device to this location from its settings, or enroll one here."
+            emptyDescription="Assign a device to this site from its settings, or enroll one here."
           />
         </SectionCard>
       ) : null}
@@ -650,7 +650,7 @@ function SiteDetail() {
       {canViewDevices ? (
         <SectionCard
           title="Assets"
-          description="Assets assigned to this location, including tracking tags from the agent."
+          description="Assets assigned to this site, including tracking tags from the agent."
           contentClassName="gap-4"
           actions={
             <div className="flex flex-wrap gap-2">
@@ -727,7 +727,7 @@ function SiteDetail() {
                 initialSorting={[{ id: "tag", desc: false }]}
                 onRowClick={(row) => router.push(`/assets/${row.id}`)}
                 emptyTitle="No assets at this site"
-                emptyDescription="Assets show up here when they are assigned to this location."
+                emptyDescription="Assets show up here when they are assigned to this site."
                 enableRowSelection
                 rowSelection={assetRowSelection}
                 onRowSelectionChange={setAssetRowSelection}

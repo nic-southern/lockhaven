@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { keepPreviousData } from "@tanstack/react-query"
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table"
 import { toast } from "sonner"
-import { PlusIcon } from "lucide-react"
+import { ChevronDownIcon, PlusIcon } from "lucide-react"
 
 import {
   assetLifecycleStateLabels,
@@ -35,6 +35,13 @@ import { SelectField } from "@/components/dashboard/select-field"
 import { StatStrip } from "@/components/dashboard/stat-strip"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -339,14 +346,14 @@ function AssetsContent() {
       {
         id: "presence",
         accessorFn: (row) => (row.managed ? "Managed" : "Unmanaged"),
-        meta: { label: "Presence" },
+        meta: { label: "Device" },
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Presence" />
+          <DataTableColumnHeader column={column} title="Device" />
         ),
         cell: ({ row }) =>
           row.original.managed ? (
             <div className="flex min-w-0 flex-col">
-              <Badge variant="secondary">Managed</Badge>
+              <Badge variant="secondary">Linked</Badge>
               {row.original.deviceId ? (
                 <Link
                   href={`/devices/${row.original.deviceId}`}
@@ -358,7 +365,7 @@ function AssetsContent() {
               ) : null}
             </div>
           ) : (
-            <Badge variant="outline">Unmanaged</Badge>
+            <Badge variant="outline">Not linked</Badge>
           ),
       },
       {
@@ -536,34 +543,43 @@ function AssetsContent() {
       <PageHeader
         badge="Assets"
         title="Assets"
-        description="Track hardware that may never come online. Link a device later if one checks in."
+        description="Every piece of hardware you own, whether or not it runs an agent. An asset links to a device once one checks in with the same serial number or host name."
         actions={
           canUpdate ? (
             <>
-              <Button variant="outline" asChild>
-                <Link href="/assets/folders">Folders</Link>
-              </Button>
-              <Button variant="outline" onClick={() => setImportOpen(true)}>
-                Import
-              </Button>
-              <Button variant="outline" onClick={() => void exportAssets()}>
-                Export
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setForm({
-                    ...emptyForm(),
-                    organizationId: organizations[0]?.id ?? "",
-                    isContainer: true,
-                    status: "in_service",
-                  })
-                  setCreateOpen(true)
-                }}
-              >
-                <PlusIcon />
-                Add folder
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    More
+                    <ChevronDownIcon />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem asChild>
+                    <Link href="/assets/folders">Folders</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setForm({
+                        ...emptyForm(),
+                        organizationId: organizations[0]?.id ?? "",
+                        isContainer: true,
+                        status: "in_service",
+                      })
+                      setCreateOpen(true)
+                    }}
+                  >
+                    Add folder
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+                    Import from a spreadsheet
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void exportAssets()}>
+                    Export to a spreadsheet
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button
                 onClick={() => {
                   setForm({
@@ -588,14 +604,13 @@ function AssetsContent() {
       <StatStrip
         items={[
           { label: "Assets", value: pageQuery.data?.total ?? items.length },
-          { label: "Unmanaged", value: unmanaged },
-          { label: "Retired", value: retiredCount },
-          { label: "Due to retire", value: dueToRetire },
-          { label: "Warranty attention", value: expiring },
           {
-            label: "Managed",
+            label: "Linked to a device",
             value: items.length - unmanaged,
+            hint: "An enrolled device reports for these",
           },
+          { label: "Due to retire", value: dueToRetire },
+          { label: "Warranty ending", value: expiring },
         ]}
       />
 
@@ -636,10 +651,10 @@ function AssetsContent() {
           },
           {
             columnId: "presence",
-            title: "Presence",
+            title: "Device",
             options: [
-              { value: "Managed", label: "Managed" },
-              { value: "Unmanaged", label: "Unmanaged" },
+              { value: "Managed", label: "Linked to a device" },
+              { value: "Unmanaged", label: "Not linked" },
             ],
           },
         ]}

@@ -153,7 +153,7 @@ function AfterHoursFields({
         <div>
           <p className="text-sm font-medium">Run after close</p>
           <p className="text-xs text-muted-foreground">
-            When this location closes for the day, run the steps below on every
+            When this site closes for the day, run the steps below on every
             device that is online. Devices that are archived or already offline
             are left alone.
           </p>
@@ -231,8 +231,8 @@ function AfterHoursRunList({ siteId }: { siteId: string }) {
   if (runs.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No after-hours runs yet. The first one starts the next time this
-        location closes.
+        No after-hours runs yet. The first one starts the next time this site
+        closes.
       </p>
     )
   }
@@ -707,8 +707,8 @@ function SitesContent() {
     <div className="flex flex-col gap-6">
       <PageHeader
         badge="Sites"
-        title="Locations"
-        description="Add a location, then open it to set hours, holidays, and access rules."
+        title="Sites"
+        description="Add a site, then open it to set hours, holidays, and access rules."
         actions={
           <>
             <Button variant="outline" onClick={() => setImportOpen(true)}>
@@ -747,7 +747,7 @@ function SitesContent() {
         onRowClick={(row) => openSiteInventory(row.id)}
         isRowActive={(row) => detailOpen && row.id === selectedSiteId}
         emptyTitle="No sites yet"
-        emptyDescription="Create a site to start assigning devices to a location."
+        emptyDescription="Create a site to start assigning devices to it."
         emptyAction={
           <Button onClick={openCreate}>
             <PlusIcon />
@@ -761,7 +761,7 @@ function SitesContent() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         title="New site"
-        description="Add a location for devices to live under. An SSH key is created automatically."
+        description="Add a site for devices to live under. An SSH key is created automatically."
         className="sm:max-w-xl"
         contentClassName="gap-4"
       >
@@ -876,7 +876,7 @@ function SitesContent() {
             }
           }}
           title={selectedSite.name}
-          description="Hours, access rules, and SSH for this location. Devices and assets live on the site page."
+          description="Hours, access rules, and SSH for this site. Its devices and assets are on the site's own page."
           className="sm:max-w-xl"
           contentClassName="gap-6"
         >
@@ -1092,7 +1092,7 @@ function SitesContent() {
               </Button>
             </div>
             <p className="text-sm text-muted-foreground md:col-span-2">
-              When this location is closed, offline alerts stay quiet. Device
+              When this site is closed, offline alerts stay quiet. Device
               restarts and agent updates wait until close.
             </p>
             <AfterHoursFields
@@ -1234,7 +1234,7 @@ function SitesContent() {
             ) : (
               <EmptyState
                 title="SSH key pending"
-                description="This location does not have an SSH key yet. Create a new site to provision one automatically."
+                description="This site does not have an SSH key yet. Create a new site to provision one automatically."
               />
             )}
           </div>

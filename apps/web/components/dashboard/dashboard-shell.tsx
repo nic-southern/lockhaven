@@ -26,6 +26,7 @@ import {
   MonitorIcon,
   NetworkIcon,
   RouteIcon,
+  ScaleIcon,
   ServerIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -81,37 +82,25 @@ type NavItem = {
 }
 
 type NavSection = {
+  /** Empty for the unlabelled group at the top. */
   label: string
   items: NavItem[]
+  /** Folded until opened, unless the current page is inside it. */
+  startsClosed?: boolean
 }
 
 const navSections: NavSection[] = [
   {
-    label: "Operate",
+    label: "",
+    items: [{ href: "/", label: "Overview", icon: LayoutDashboardIcon }],
+  },
+  {
+    label: "Devices",
     items: [
-      { href: "/", label: "Morning ops", icon: LayoutDashboardIcon },
       {
         href: "/devices",
         label: "Devices",
         icon: MonitorIcon,
-        permissions: ["device:view"],
-      },
-      {
-        href: "/software",
-        label: "Software",
-        icon: ShieldAlertIcon,
-        permissions: ["device:view"],
-      },
-      {
-        href: "/fleet",
-        label: "Fleet",
-        icon: BoxesIcon,
-        permissions: ["device:view"],
-      },
-      {
-        href: "/assets",
-        label: "Assets",
-        icon: PackageIcon,
         permissions: ["device:view"],
       },
       {
@@ -122,18 +111,40 @@ const navSections: NavSection[] = [
         scopes: ["admin"],
       },
       {
-        href: "/connections",
-        label: "Sessions",
-        icon: CableIcon,
+        href: "/assets",
+        label: "Assets",
+        icon: PackageIcon,
         permissions: ["device:view"],
       },
       {
-        href: "/approvals",
-        label: "Approvals",
-        icon: ClipboardCheckIcon,
-        permissions: ["organization:admin", "site:admin"],
-        scopes: ["admin"],
+        href: "/software",
+        label: "Software",
+        icon: ShieldAlertIcon,
+        permissions: ["device:view"],
       },
+      {
+        href: "/fleet",
+        label: "Agent updates",
+        icon: BoxesIcon,
+        permissions: ["device:view"],
+      },
+      {
+        href: "/modules",
+        label: "Modules",
+        icon: PuzzleIcon,
+        permissions: ["device:view"],
+      },
+      {
+        href: "/services",
+        label: "Services",
+        icon: ServerIcon,
+        permissions: ["device:view"],
+      },
+    ],
+  },
+  {
+    label: "Monitor",
+    items: [
       {
         href: "/alerts",
         label: "Alerts",
@@ -153,23 +164,55 @@ const navSections: NavSection[] = [
         permissions: ["device:view"],
       },
       {
-        href: "/modules",
-        label: "Modules",
-        icon: PuzzleIcon,
-        permissions: ["device:view"],
-      },
-      {
-        href: "/services",
-        label: "Services",
-        icon: ServerIcon,
-        permissions: ["device:view"],
-      },
-      {
         href: "/maintenance",
         label: "Maintenance",
         icon: CalendarClockIcon,
         permissions: ["device:view"],
       },
+      {
+        href: "/settings/alerts",
+        label: "Alert policies",
+        icon: SlidersHorizontalIcon,
+        permissions: ["organization:admin"],
+        scopes: ["admin"],
+      },
+    ],
+  },
+  {
+    label: "Access",
+    items: [
+      {
+        href: "/connections",
+        label: "Sessions",
+        icon: CableIcon,
+        permissions: ["device:view"],
+      },
+      {
+        href: "/approvals",
+        label: "Approvals",
+        icon: ClipboardCheckIcon,
+        permissions: ["organization:admin", "site:admin"],
+        scopes: ["admin"],
+      },
+      {
+        href: "/users",
+        label: "Users",
+        icon: UsersIcon,
+        requiresUserManagement: true,
+        scopes: ["admin"],
+      },
+      {
+        href: "/enrollment-tokens",
+        label: "Enrollment tokens",
+        icon: KeyRoundIcon,
+        permissions: ["device:enroll"],
+        scopes: ["admin"],
+      },
+    ],
+  },
+  {
+    label: "Records",
+    items: [
       {
         href: "/activity",
         label: "Activity",
@@ -182,10 +225,18 @@ const navSections: NavSection[] = [
         icon: FileBarChartIcon,
         permissions: ["audit:view"],
       },
+      {
+        href: "/risks",
+        label: "Risk register",
+        icon: ScaleIcon,
+        permissions: ["organization:admin"],
+        scopes: ["admin"],
+      },
     ],
   },
   {
     label: "Network",
+    startsClosed: true,
     items: [
       {
         href: "/network",
@@ -210,26 +261,8 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    label: "Access",
-    items: [
-      {
-        href: "/enrollment-tokens",
-        label: "Enrollment tokens",
-        icon: KeyRoundIcon,
-        permissions: ["device:enroll"],
-        scopes: ["admin"],
-      },
-      {
-        href: "/users",
-        label: "Users",
-        icon: UsersIcon,
-        requiresUserManagement: true,
-        scopes: ["admin"],
-      },
-    ],
-  },
-  {
     label: "Settings",
+    startsClosed: true,
     items: [
       {
         href: "/settings/notifications",
@@ -256,13 +289,6 @@ const navSections: NavSection[] = [
         href: "/settings/sso",
         label: "Single sign-on",
         icon: ShieldCheckIcon,
-        permissions: ["organization:admin"],
-        scopes: ["admin"],
-      },
-      {
-        href: "/settings/alerts",
-        label: "Alert policies",
-        icon: SlidersHorizontalIcon,
         permissions: ["organization:admin"],
         scopes: ["admin"],
       },
@@ -335,6 +361,66 @@ function findNavItem(pathname: string) {
   )
 }
 
+const NAV_OPEN_STORAGE_KEY = "console-nav-open"
+
+const NAV_OPEN_EVENT = "console-nav-open-change"
+
+function subscribeNavOpen(onChange: () => void) {
+  window.addEventListener("storage", onChange)
+  window.addEventListener(NAV_OPEN_EVENT, onChange)
+  return () => {
+    window.removeEventListener("storage", onChange)
+    window.removeEventListener(NAV_OPEN_EVENT, onChange)
+  }
+}
+
+function readNavOpen() {
+  try {
+    return window.localStorage.getItem(NAV_OPEN_STORAGE_KEY) ?? ""
+  } catch {
+    // A blocked store only loses the remembered layout.
+    return ""
+  }
+}
+
+function parseNavOpen(raw: string): Record<string, boolean> {
+  if (!raw) return {}
+  try {
+    const value: unknown = JSON.parse(raw)
+    return value && typeof value === "object"
+      ? (value as Record<string, boolean>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Which groups a person opened or folded, remembered in this browser. */
+function useNavOpenState() {
+  const raw = React.useSyncExternalStore(
+    subscribeNavOpen,
+    readNavOpen,
+    () => ""
+  )
+  const choices = React.useMemo(() => parseNavOpen(raw), [raw])
+
+  const setOpen = React.useCallback((label: string, open: boolean) => {
+    try {
+      const next = { ...parseNavOpen(readNavOpen()), [label]: open }
+      window.localStorage.setItem(NAV_OPEN_STORAGE_KEY, JSON.stringify(next))
+      window.dispatchEvent(new Event(NAV_OPEN_EVENT))
+    } catch {
+      // See readNavOpen.
+    }
+  }, [])
+
+  return { choices, setOpen }
+}
+
+function isNavItemActive(item: NavItem, pathname: string) {
+  return item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
+}
+
 function NavLinks({
   sections,
   pathname,
@@ -346,48 +432,75 @@ function NavLinks({
   onNavigate?: () => void
   className?: string
 }) {
-  return (
-    <nav className={cn("flex flex-col gap-3", className)}>
-      {sections.map((section) => (
-        <div key={section.label} className="flex flex-col gap-0.5">
-          <p className="px-2 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">
-            {section.label}
-          </p>
-          <div className="flex flex-col gap-px">
-            {section.items.map((item) => {
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href)
-              const Icon = item.icon
+  const { choices, setOpen } = useNavOpenState()
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onNavigate}
+  return (
+    <nav className={cn("flex flex-col gap-2", className)}>
+      {sections.map((section) => {
+        const hasActive = section.items.some((item) =>
+          isNavItemActive(item, pathname)
+        )
+        const open =
+          !section.label ||
+          hasActive ||
+          (choices[section.label] ?? !section.startsClosed)
+        const listId = `nav-group-${section.label.toLowerCase()}`
+
+        return (
+          <div key={section.label || "top"} className="flex flex-col gap-0.5">
+            {section.label ? (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => setOpen(section.label, !open)}
+                className="flex items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {section.label}
+                <ChevronDownIcon
                   className={cn(
-                    "group relative inline-flex min-h-10 items-center gap-2 rounded-md px-2 py-2 text-sm transition-[background-color,color] duration-150 lg:min-h-0 lg:py-1.5",
-                    active
-                      ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sidebar-primary"
-                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                    "size-3.5 transition-transform duration-150",
+                    !open && "-rotate-90"
                   )}
-                >
-                  <Icon
-                    className={cn(
-                      "size-4 shrink-0 transition-colors",
-                      active
-                        ? "text-sidebar-primary"
-                        : "text-muted-foreground group-hover:text-foreground"
-                    )}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              )
-            })}
+                />
+              </button>
+            ) : null}
+            {open ? (
+              <div id={listId} className="flex flex-col gap-px">
+                {section.items.map((item) => {
+                  const active = isNavItemActive(item, pathname)
+                  const Icon = item.icon
+
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group relative inline-flex min-h-10 items-center gap-2 rounded-md px-2 py-2 text-sm transition-[background-color,color] duration-150 lg:min-h-0 lg:py-1.5",
+                        active
+                          ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-sidebar-primary"
+                          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                      )}
+                    >
+                      <Icon
+                        className={cn(
+                          "size-4 shrink-0 transition-colors",
+                          active
+                            ? "text-sidebar-primary"
+                            : "text-muted-foreground group-hover:text-foreground"
+                        )}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            ) : null}
           </div>
-        </div>
-      ))}
+        )
+      })}
     </nav>
   )
 }
@@ -524,7 +637,7 @@ function UserMenu({
               {email}
             </span>
           ) : null}
-          <span className="text-[11px] font-normal tracking-wide text-muted-foreground uppercase">
+          <span className="text-[11px] font-normal text-muted-foreground">
             {scopeLabel}
           </span>
         </DropdownMenuLabel>
@@ -745,9 +858,6 @@ function ShellContent({
                 email={userEmail}
                 scopeLabel={scopeLabel}
               />
-              <div className="hidden lg:block">
-                <ThemeToggle />
-              </div>
             </div>
           </div>
         </header>
@@ -755,7 +865,7 @@ function ShellContent({
 
       <div className="relative flex w-full gap-5 px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-6">
         <aside className="hidden w-48 shrink-0 lg:block">
-          <div className="sticky top-20 flex flex-col gap-3 rounded-xl border border-sidebar-border/80 bg-sidebar/80 p-1.5 backdrop-blur-sm">
+          <div className="sticky top-20 flex max-h-[calc(100svh-6.5rem)] flex-col gap-3 overflow-y-auto rounded-xl border border-sidebar-border/80 bg-sidebar/80 p-1.5 backdrop-blur-sm">
             {navContent}
           </div>
         </aside>

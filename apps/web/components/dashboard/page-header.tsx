@@ -21,10 +21,8 @@ export function PageHeader({
       )}
     >
       <div className="flex min-w-0 flex-col gap-2">
-        {badge ? (
-          <p className="text-xs font-medium tracking-[0.08em] text-muted-foreground uppercase">
-            {badge}
-          </p>
+        {badge && badge.toLowerCase() !== title.toLowerCase() ? (
+          <p className="text-sm font-medium text-muted-foreground">{badge}</p>
         ) : null}
         <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-[1.75rem]">
           {title}

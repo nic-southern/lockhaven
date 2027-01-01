@@ -286,12 +286,12 @@ export default function ApprovalsPage() {
       <SessionApprovalsCard />
       <SectionCard
         title="After-hours runs"
-        description="Approve a location's after-close steps before its devices pick them up."
+        description="Approve a site's after-close steps before its devices pick them up."
       >
         {(afterHoursQuery.data?.length ?? 0) === 0 ? (
           <EmptyState
             title="No after-hours runs waiting"
-            description="When a location requires approval for its after-hours steps, each night's run appears here."
+            description="When a site requires approval for its after-hours steps, each night's run appears here."
             bordered={false}
           />
         ) : (
@@ -303,7 +303,7 @@ export default function ApprovalsPage() {
               >
                 <div className="min-w-0">
                   <p className="truncate font-medium">
-                    {run.siteName ?? "Location"}
+                    {run.siteName ?? "Site"}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
                     {run.stepsLabel}

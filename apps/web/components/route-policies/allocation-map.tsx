@@ -59,7 +59,7 @@ export function AllocationMap({
     <div className="flex flex-col gap-5">
       {withDevices.map((organization) => (
         <div key={organization.id} className="flex flex-col gap-2">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="text-xs font-medium text-muted-foreground">
             {organization.name}
           </p>
           <ul className="divide-y rounded-lg border">

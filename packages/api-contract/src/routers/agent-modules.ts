@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm"
 import { z } from "zod"
 
 import {
@@ -394,6 +394,178 @@ export const agentModulesRouter = createTRPCRouter({
         },
       })
       return { id: assignment.id }
+    }),
+
+  /**
+   * Attaches one module to many devices at once. Devices that already have
+   * the module directly are left alone and counted as skipped.
+   */
+  assignDevices: permissionProcedure("organization:admin")
+    .input(
+      z
+        .object({
+          moduleId: z.string().uuid(),
+          deviceIds: z.array(z.string().uuid()).min(1).max(500),
+        })
+        .strict()
+    )
+    .mutation(async ({ ctx, input }) => {
+      const existing = await loadModule(ctx, input.moduleId)
+      assertAuthorized(ctx.actor, "organization:admin", {
+        kind: "organization",
+        organizationId: existing.organizationId,
+      })
+      const deviceIds = [...new Set(input.deviceIds)]
+      const found = await ctx.db
+        .select({ id: devices.id, siteId: devices.siteId })
+        .from(devices)
+        .where(
+          and(
+            inArray(devices.id, deviceIds),
+            eq(devices.organizationId, existing.organizationId)
+          )
+        )
+      if (found.length !== deviceIds.length) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Some of those devices are in a different organization from this module.",
+        })
+      }
+      for (const device of found) {
+        assertAuthorized(ctx.actor, "organization:admin", {
+          kind: "device",
+          organizationId: existing.organizationId,
+          siteId: device.siteId,
+        })
+      }
+
+      const already = await ctx.db
+        .select({ deviceId: agentModuleAssignments.deviceId })
+        .from(agentModuleAssignments)
+        .where(
+          and(
+            eq(agentModuleAssignments.moduleId, existing.id),
+            inArray(agentModuleAssignments.deviceId, deviceIds)
+          )
+        )
+      const alreadyIds = new Set(already.map((row) => row.deviceId))
+      const toAssign = found.filter((device) => !alreadyIds.has(device.id))
+
+      const records =
+        toAssign.length > 0
+          ? await ctx.db
+              .insert(agentModuleAssignments)
+              .values(
+                toAssign.map((device) => ({
+                  moduleId: existing.id,
+                  organizationId: existing.organizationId,
+                  siteId: null,
+                  deviceId: device.id,
+                  createdByUserId: ctx.actor?.id ?? null,
+                }))
+              )
+              .onConflictDoNothing()
+              .returning()
+          : []
+      for (const record of records) {
+        await writeAuditEvent(ctx, {
+          organizationId: existing.organizationId,
+          siteId: record.siteId,
+          deviceId: record.deviceId,
+          eventType: "agent_module_assigned",
+          eventData: {
+            moduleId: existing.id,
+            assignmentId: record.id,
+            siteId: record.siteId,
+            deviceId: record.deviceId,
+          },
+        })
+      }
+      return {
+        assigned: records.length,
+        skipped: deviceIds.length - records.length,
+      }
+    }),
+
+  /**
+   * Modules that apply to one device, with where each one comes from: the
+   * device itself, its site, or the whole organization.
+   */
+  forDevice: permissionProcedure("device:view")
+    .input(z.object({ deviceId: z.string().uuid() }))
+    .query(async ({ ctx, input }) => {
+      const [device] = await ctx.db
+        .select({
+          id: devices.id,
+          organizationId: devices.organizationId,
+          siteId: devices.siteId,
+          siteName: sites.name,
+        })
+        .from(devices)
+        .leftJoin(sites, eq(sites.id, devices.siteId))
+        .where(eq(devices.id, input.deviceId))
+      if (!device) {
+        throw new TRPCError({ code: "NOT_FOUND" })
+      }
+      assertAuthorized(ctx.actor, "device:view", {
+        kind: "device",
+        organizationId: device.organizationId,
+        siteId: device.siteId,
+      })
+
+      const modules = await ctx.db
+        .select()
+        .from(agentModules)
+        .where(eq(agentModules.organizationId, device.organizationId))
+        .orderBy(agentModules.name)
+      const assignments = await ctx.db
+        .select({
+          id: agentModuleAssignments.id,
+          moduleId: agentModuleAssignments.moduleId,
+          siteId: agentModuleAssignments.siteId,
+          deviceId: agentModuleAssignments.deviceId,
+        })
+        .from(agentModuleAssignments)
+        .where(
+          and(
+            eq(agentModuleAssignments.organizationId, device.organizationId),
+            or(
+              eq(agentModuleAssignments.deviceId, device.id),
+              device.siteId
+                ? and(
+                    eq(agentModuleAssignments.siteId, device.siteId),
+                    isNull(agentModuleAssignments.deviceId)
+                  )
+                : undefined,
+              and(
+                isNull(agentModuleAssignments.siteId),
+                isNull(agentModuleAssignments.deviceId)
+              )
+            )
+          )
+        )
+
+      return {
+        organizationId: device.organizationId,
+        siteName: device.siteName,
+        modules: modules.map((row) => {
+          const own = assignments.filter((item) => item.moduleId === row.id)
+          const direct = own.find((item) => item.deviceId === device.id)
+          const viaSite = own.some((item) => !item.deviceId && item.siteId)
+          const viaOrganization = own.some(
+            (item) => !item.deviceId && !item.siteId
+          )
+          return {
+            ...publicModule(row),
+            /** The device's own assignment, which can be removed from here. */
+            deviceAssignmentId: direct?.id ?? null,
+            viaSite,
+            viaOrganization,
+            applies: Boolean(direct) || viaSite || viaOrganization,
+          }
+        }),
+      }
     }),
 
   observations: permissionProcedure("device:view")

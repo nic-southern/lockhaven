@@ -12,6 +12,7 @@ import {
   ArchiveIcon,
   DownloadIcon,
   MapPinIcon,
+  PuzzleIcon,
   MoreHorizontalIcon,
   RouteIcon,
   TagIcon,
@@ -41,6 +42,7 @@ import {
   DataTableRowActions,
   type DataTableFacet,
 } from "@/components/dashboard/data-table"
+import { AssignModulesDialog } from "@/components/devices/assign-modules-dialog"
 import {
   BulkActionDialog,
   type BulkActionKind,
@@ -213,6 +215,7 @@ export function DevicesTable({
   const canRevoke = can("device:revoke_vpn")
   const canMove = can("site:admin")
   const canDelete = can("device:delete")
+  const canAssignModules = can("organization:admin")
   const compact = variant === "compact"
   const [importOpen, setImportOpen] = React.useState(false)
   const [importOrgId, setImportOrgId] = React.useState("")
@@ -241,6 +244,10 @@ export function DevicesTable({
     null
   )
   const [bulkIds, setBulkIds] = React.useState<string[]>([])
+  const [moduleTarget, setModuleTarget] = React.useState<{
+    ids: string[]
+    name?: string
+  } | null>(null)
 
   // Reset local search when the URL / saved view changes underneath us.
   // If view.search matches debouncedSearch, this is an echo of our own write —
@@ -768,12 +775,26 @@ export function DevicesTable({
                     },
                   ]
                 : []),
+              ...(canAssignModules
+                ? [
+                    {
+                      label: "Assign modules…",
+                      icon: PuzzleIcon,
+                      separatorBefore: !canMove,
+                      onSelect: () =>
+                        setModuleTarget({
+                          ids: [row.original.id],
+                          name: row.original.displayName,
+                        }),
+                    },
+                  ]
+                : []),
               ...(canUpdate
                 ? [
                     {
                       label: "Add tags…",
                       icon: TagIcon,
-                      separatorBefore: !canMove,
+                      separatorBefore: !canMove && !canAssignModules,
                       onSelect: () => openBulk("add_tags", [row.original.id]),
                     },
                     {
@@ -823,6 +844,7 @@ export function DevicesTable({
     canMove,
     canRevoke,
     canDelete,
+    canAssignModules,
     openBulk,
   ])
 
@@ -1018,6 +1040,16 @@ export function DevicesTable({
                 <TagIcon />
                 Tag
               </Button>
+              {canAssignModules ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setModuleTarget({ ids })}
+                >
+                  <PuzzleIcon />
+                  Modules
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="outline"
@@ -1090,6 +1122,14 @@ export function DevicesTable({
             ids: bulkIds,
           } as DeviceBulkAction)
         }}
+      />
+
+      <AssignModulesDialog
+        open={moduleTarget !== null}
+        deviceIds={moduleTarget?.ids ?? []}
+        deviceName={moduleTarget?.name}
+        onClose={() => setModuleTarget(null)}
+        onAssigned={() => setRowSelection({})}
       />
 
       <CsvImportDialog
